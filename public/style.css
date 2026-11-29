@@ -970,7 +970,7 @@ button.lien { background: none; border: 0; padding: 0; font: inherit; color: var
 .espace-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #onglets.avec-espaces button[role="tab"][data-v] { font-size: .95rem; }
 /* Mode supervision (écran mural) : lisible à distance, sans données personnelles */
-body.supervision header, body.supervision #og-open, body.supervision .bandeau-accueil, body.supervision .acc-details, body.supervision #acc-taches, body.supervision .pied, body.supervision .bandeau-demo { display: none !important; }
+body.supervision header, body.supervision #og-open, body.supervision #acc-identite, body.supervision .bandeau-accueil, body.supervision .acc-details, body.supervision #acc-taches, body.supervision .pied, body.supervision .bandeau-demo { display: none !important; }
 body.supervision .contenu { max-width: none; padding: 16px 24px; }
 body.supervision { font-size: 125%; }
 body.supervision .acc-kpi .v { font-size: 2.6rem; }
@@ -1372,3 +1372,15 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .pa-t-details summary { cursor: pointer; font-weight: 600; }
 .pa-t-approche, .pa-t-hist { margin: var(--e1) 0; padding-left: 1.2em; }
 .pa-t-ind { color: var(--attention-texte); }
+/* Identité et poste (cahier « Espaces personnels », 30 nov. 2026) : même bandeau sur tous les Accueils */
+.id-bandeau { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.id-bandeau h2 { margin: 0; font-size: 1.25rem; }
+.id-bandeau .id-texte { flex: 1 1 320px; min-width: 0; }
+.id-bandeau .id-fonction { margin: 2px 0 6px; }
+.id-puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.id-puce { border: 1px solid var(--bordure, #E2E8F0); border-radius: 999px; padding: 3px 10px; font-size: .88rem; background: var(--fond-carte, #fff); }
+.id-puce.ok { border-color: #16A34A; }
+.id-droite { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-left: auto; }
+.id-heure b { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .id-droite { align-items: flex-start; margin-left: 0; } }
+#nom-utilisateur { max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }

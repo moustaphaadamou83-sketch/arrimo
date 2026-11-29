@@ -58,7 +58,9 @@ function brancherSh(api, pool, route) {
     const specialites = (await pool.query('SELECT code, nom, groupe_age FROM types_unite WHERE config_id=$1 ORDER BY ordre', [etat.config_id])).rows;
     const referentiel = (await pool.query('SELECT revision, categories, approuve_le FROM admission_referentiels WHERE etablissement_id=$1', [e.id])).rows[0] || null;
     return { modules: etat.modules, vocation: etat.vocation, version: require('./configuration-operationnelle').empreinte(etat), catalogue, specialites, referentiel_priorites: referentiel,
-      type_etablissement: etat.type_etablissement, modules_modifiables: require('./configuration-operationnelle').modulesDuType(etat.type_etablissement) };
+      type_etablissement: etat.type_etablissement, modules_modifiables: require('./configuration-operationnelle').modulesDuType(etat.type_etablissement),
+      // Heure locale (fuseau saisi, déduit de la position, résolu) et seuils Chrono par type d'opération
+      heure: { ...(await pool.query(`SELECT e.fuseau_saisi, e.fuseau_auto, e.fuseau_auto_le, ${require('./fuseau').SQL} AS fuseau, e.seuils_operations FROM etablissements e WHERE e.id = $1`, [e.id])).rows[0] } };
   }));
   api.put('/sh/etablissements/:code/configuration-operationnelle', sh(async (req) => {
     const configuration = require('./configuration-operationnelle');
@@ -282,8 +284,17 @@ function brancherSh(api, pool, route) {
       if (!['general', 'pediatrique', 'specialise'].includes(b.vocation)) throw new ErreurHttp(400, 'parametre_invalide', { nom: 'vocation' });
       vals.push(b.vocation); sets.push(`vocation = $${vals.length}`); detail.push(`vocation ${b.vocation}`);
     }
+    // Heure locale : fuseau saisi depuis SH (vide = automatique selon la position exacte, puis le pays)
+    if (b.fuseau !== undefined) {
+      vals.push(require('./fuseau').normaliser(b.fuseau)); sets.push(`fuseau_saisi = $${vals.length}`); detail.push(`fuseau ${b.fuseau || 'automatique'}`);
+    }
+    // Seuils Chrono par type d'opération (minutes, 1 à 1440) ; {} = valeurs du profil de pays
+    if (b.seuils_operations !== undefined) {
+      vals.push(require('./postes').seuilsValides(b.seuils_operations)); sets.push(`seuils_operations = $${vals.length}::jsonb`);
+      detail.push(`seuils ${Object.entries(b.seuils_operations || {}).map(([k, v]) => `${k} ${v} min`).join(', ') || 'du pays'}`);
+    }
     if (!sets.length) throw new ErreurHttp(400, 'rien_a_modifier');
-    const r = (await pool.query(`UPDATE etablissements SET ${sets.join(', ')} WHERE id = $1 RETURNING id, code, nom, partage, module_actif, sous_domaine, modules, vocation`, vals)).rows[0];
+    const r = (await pool.query(`UPDATE etablissements SET ${sets.join(', ')} WHERE id = $1 RETURNING id, code, nom, partage, module_actif, sous_domaine, modules, vocation, fuseau_saisi, fuseau_auto, seuils_operations`, vals)).rows[0];
     await journalAdmin(pool, systeme, 'Établissement modifié', r.nom, `${detail.join(' · ')} · ${parSh(b)}`, r.id);
     return r;
   }));

@@ -109,6 +109,8 @@ async function simplifierComptesDemo(pool, liste = CHSLD) {
       }
     }
   });
+  // Noms fictifs et postes de travail des comptes de démonstration (30 nov. 2026) : on voit qui fait quoi
+  await require('../db/demo-postes').appliquerPostes(pool);
   return { actifs, desactives };
 }
 /**

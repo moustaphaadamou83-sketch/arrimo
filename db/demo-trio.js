@@ -17,6 +17,7 @@ const COMPTES = [
   ['hopital.c@demo.arrimo', 'Coordination Hôpital C', 'HC'],
   // Entretien de l'Hôpital A (28 nov. 2026) : espace Opérations seulement (Mes tâches, Nettoyage)
   ['entretien.a@demo.arrimo', 'Entretien Hôpital A', 'HX', 'entretien', 'entretien'],
+  ['entretien.b@demo.arrimo', 'Entretien Hôpital B', 'HY', 'entretien', 'entretien'],
 ];
 
 async function preparerDemoTrio(pool, { silencieux = false, fichierAcces = ACCES } = {}) {
@@ -49,6 +50,8 @@ async function preparerDemoTrio(pool, { silencieux = false, fichierAcces = ACCES
   await pool.query(`UPDATE lits SET disponibilite_confirmee_le = now(), disponibilite_confirmee_par =
     (SELECT id FROM utilisateurs WHERE email = 'hopital.c@demo.arrimo')
     WHERE etablissement_id = (SELECT id FROM etablissements WHERE code = 'HC') AND etat = 'libre'`);
+  // Noms fictifs et postes de travail (qui fait quoi), 30 nov. 2026
+  await require('./demo-postes').appliquerPostes(pool);
   const contenu = [
     'ARRIMO — ACCÈS PRIVÉ DE DÉMONSTRATION A/B/C',
     'Comptes fictifs, uniquement pour la base de démonstration isolée.',

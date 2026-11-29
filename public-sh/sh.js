@@ -424,7 +424,15 @@ async function architectureModules(h, v) {
       <label class="lbl" for="am-esc">Escalade (min)</label><input id="am-esc" type="number" min="2" max="1440" value="${r.seuils?.escalade_min ?? 30}" style="max-width:90px"></div>
       <p class="note">Seuils d’immobilisation indicatifs (défaut démo 20 / 30 min) : ils alertent le CCS, jamais une réorientation automatique ; ce ne sont pas des normes cliniques.</p>` : ''}
     <p class="note">Services techniques internes, toujours présents : ${r.services_techniques.map((x) => esc(x.fr)).join(' · ')}.</p>
-    <button class="btn pri" type="button" id="am-enregistrer">Enregistrer les modules et sous-modules</button></details>`);
+    <button class="btn pri" type="button" id="am-enregistrer">Enregistrer les modules et sous-modules</button></details>
+    ${r.famille !== 'secours' && r.heure ? `<details class="architecture-modules" open><summary><b>Heure locale et seuils Chrono</b></summary>
+      <p class="note">Heure appliquée : <b>${esc(r.heure.fuseau)}</b> · ${r.heure.fuseau_saisi ? 'saisie ici' : r.heure.fuseau_auto ? `déduite de la position exacte (${esc(r.heure.fuseau_auto)})` : 'fuseau du pays'}. Laissez vide pour l’heure automatique selon la position.</p>
+      <div class="ligne"><label class="lbl" for="hs-fuseau">Fuseau horaire</label><input id="hs-fuseau" maxlength="60" autocomplete="off" placeholder="automatique" value="${esc(r.heure.fuseau_saisi || '')}" style="max-width:240px"></div>
+      <div class="ligne">${[['nettoyage', 'Nettoyage'], ['verification', 'Vérification'], ['preparation', 'Préparation'], ['tache', 'Tâche']].map(([k, l]) => `<label class="lbl" for="hs-${k}">${l} (min)</label><input id="hs-${k}" type="number" min="1" max="1440" value="${r.heure.seuils_operations?.[k] ?? ''}" placeholder="pays" style="max-width:90px">`).join('')}</div>
+      <p class="note">Seuils au-delà desquels Chrono et OG signalent un dépassement ; vide = valeur du profil de pays. Ce ne sont pas des normes cliniques.</p>
+      <button class="btn pri" type="button" id="hs-enregistrer">Enregistrer l’heure et les seuils</button></details>` : ''}`);
+  $('#hs-enregistrer', zone)?.addEventListener('click', (ev) => { const seuils = {}; ['nettoyage', 'verification', 'preparation', 'tache'].forEach((k) => { const x = $(`#hs-${k}`, zone).value; if (x) seuils[k] = Number(x); });
+    agir(ev.currentTarget, () => api('PUT', `/hopitaux/${h.id}/heure-seuils`, { fuseau: $('#hs-fuseau', zone).value.trim(), seuils_operations: seuils }), 'Heure locale et seuils transmis à l’établissement.'); });
   $('#am-offre', zone).onchange = (e) => { const o = r.offres.find((x) => x.id === e.target.value); $('#am-besoins', zone).textContent = o?.besoins_fr || ''; };
   $('#am-appliquer-offre', zone).onclick = (ev) => { const o = r.offres.find((x) => x.id === $('#am-offre', zone).value); if (!o) return;
     const liste = (h.modules || []).map((m) => ({ code: m.code, licence: m.statut === 'inclus' || (['disponible', 'inclus'].includes(m.statut) && (o.modules === '*' || o.modules.includes(m.code))) ? 'souscrit' : (m.licence === 'souscrit' ? 'non_selectionne' : m.licence), parametres: m.parametres }));

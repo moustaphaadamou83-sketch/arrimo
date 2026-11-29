@@ -521,7 +521,7 @@ function creerApp(pool, options = {}) {
   api.get('/moi', route(async (req) => {
     const u = req.utilisateur;
     const { rows } = await pool.query(
-      `SELECT e.id, e.code, e.nom, e.ville, e.partage, e.module_actif, e.config_id, e.rayon_alerte_km, e.modules, e.vocation, e.latitude, e.longitude, e.type_etablissement, e.type_local_code, e.type_libelle, e.type_libelle_en,
+      `SELECT e.id, e.code, e.nom, e.ville, e.partage, e.module_actif, e.config_id, ${require('./fuseau').SQL} AS fuseau, e.fuseau_saisi, e.fuseau_auto, e.rayon_alerte_km, e.modules, e.vocation, e.latitude, e.longitude, e.type_etablissement, e.type_local_code, e.type_libelle, e.type_libelle_en,
               ARRAY(SELECT DISTINCT l.type_id FROM lits l WHERE l.etablissement_id = e.id) AS types_presents
          FROM etablissements e
         WHERE e.actif AND ($1 OR e.id = ANY($2::int[]))
@@ -624,6 +624,10 @@ function creerApp(pool, options = {}) {
   // Entretien (28 nov. 2026) : cycle de remise en disponibilité (mêmes heures que Capacités et Chrono) et Accueil de l'agent
   api.get('/og/proactif', route((req) => require('./og-proactif').proactif(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
   api.get('/entretien/cycle', route((req) => require('./entretien').ressources(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
+  // Postes de travail (30 nov. 2026) : identité et poste de la personne connectée, personnel et postes (direction), modification journalisée
+  api.get('/moi/poste', route((req) => require('./postes').moi(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
+  api.get('/admin/postes', route((req) => require('./postes').liste(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
+  api.put('/admin/postes/:id', route((req) => require('./postes').modifier(pool, req.utilisateur, entier(req.params.id, 'id'), req.body || {}, { journalAdmin: admin.journalAdmin })));
   api.get('/entretien/accueil', route((req) => require('./entretien').accueil(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
   api.post('/nettoyage/civieres/:id/debut', route((req) => require('./entretien').debutCiviere(pool, req.utilisateur, entier(req.params.id, 'id'))));
   api.post('/nettoyage/:id/debut', route(async (req) => {

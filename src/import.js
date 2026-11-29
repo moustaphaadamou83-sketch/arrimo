@@ -44,7 +44,7 @@ const MODELES = {
   civieres: { colonnes: ['civiere', 'categorie', 'unite', 'attributs_json', 'actif'], obligatoires: ['civiere', 'categorie'],
     exemples: [['URG-01', 'reguliere', 'Urgence'], ['URG-02', 'reguliere', 'Urgence'], ['COR-01', 'debordement', '']] },
   // Colonne facultative « profil » (28 nov. 2026) : modèle de profil du registre universel (modules visibles), compatible avec le rôle
-  utilisateurs: { colonnes: ['nom', 'courriel', 'role', 'profil'], obligatoires: ['nom', 'courriel', 'role'],
+  utilisateurs: { colonnes: ['nom', 'courriel', 'role', 'profil', 'fonction', 'departement', 'unite', 'etage', 'zone', 'quart'], obligatoires: ['nom', 'courriel', 'role'],
     exemples: [['Coordination des lits', 'coordination@hopital.exemple', 'coordonnateur'], ['Équipe d’entretien', 'entretien@hopital.exemple', 'entretien']] },
 };
 // Noms de colonnes qui trahiraient une donnée de patient : le fichier est refusé
@@ -94,6 +94,13 @@ function ouiNon(v) {
  * Vérifie un fichier pour un établissement, à partir de l'état actuel de la base (`db`).
  * Retourne { lignes, erreurs: [{ ligne, colonne, code, vars }], actions: [{ ligne, action, cle }], resume, empreinte, donnees }.
  */
+/** Poste de travail importé (même table que l'administration, src/postes.js). */
+async function posteImport(c, utilisateurId, etabId, p, auteur) {
+  await c.query(`INSERT INTO utilisateur_postes (utilisateur_id, etablissement_id, fonction, departement, unite, etage, zone, quart_debut, quart_fin, modifie_par)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    ON CONFLICT (utilisateur_id, etablissement_id) DO UPDATE SET fonction = $3, departement = $4, unite = $5, etage = $6, zone = $7, quart_debut = $8, quart_fin = $9, modifie_le = now(), modifie_par = $10`,
+  [utilisateurId, etabId, p.fonction, p.departement, p.unite, p.etage, p.zone, p.quart_debut, p.quart_fin, auteur?.id || null]);
+}
 async function verifier(db, etabId, type, contenu) {
   const m = MODELES[type];
   if (!m) throw new ErreurHttp(400, 'import_type_inconnu');
@@ -268,7 +275,15 @@ async function verifier(db, etabId, type, contenu) {
       // établissement promu ici obtiendrait aussi des droits là-bas (même règle que la modification directe d'un compte).
       if (u && (u.role === 'gestionnaire' || !(u.etabs || []).length || !(u.etabs || []).every((e) => e === etabId))) { err(n, 'courriel', 'courriel_autre_etab', { valeur: courriel }); continue; }
       action = !u ? 'creer' : u.nom !== v.nom || u.role !== role || (profil && u.profil !== profil) ? 'maj' : 'inchange';
-      d = { email: courriel, nom: v.nom, role, profil, utilisateur_id: u?.id };
+      // Poste de travail (30 nov. 2026, facultatif) : fonction, département, unité, étage, zone, quart « HH:MM-HH:MM »
+      const quart = v.quart ? /^([01]\d|2[0-3]):[0-5]\d\s*[-–]\s*([01]\d|2[0-3]):[0-5]\d$/.test(v.quart.trim()) ? v.quart.trim().split(/\s*[-–]\s*/) : null : [];
+      if (quart === null) { err(n, 'quart', 'quart_invalide', { valeur: v.quart }); continue; }
+      const posteLong = ['fonction', 'departement', 'unite', 'zone'].find((k) => v[k] && v[k].length > 80) || (v.etage && v.etage.length > 20 ? 'etage' : null);
+      if (posteLong) { err(n, posteLong, 'trop_long', {}); continue; }
+      const poste = ['fonction', 'departement', 'unite', 'etage', 'zone'].some((k) => v[k]) || quart.length
+        ? { fonction: v.fonction || null, departement: v.departement || null, unite: v.unite || null, etage: v.etage || null, zone: v.zone || null, quart_debut: quart[0] || null, quart_fin: quart[1] || null } : null;
+      d = { email: courriel, nom: v.nom, role, profil, utilisateur_id: u?.id, poste };
+      if (action === 'inchange' && poste) action = 'maj';
     }
     if (vus.has(cle)) { err(n, COLONNE_CLE[type], 'doublon', { premiere: vus.get(cle) }); continue; }
     vus.set(cle, n);
@@ -330,10 +345,12 @@ async function importer(pool, utilisateur, etabId, type, contenu, empreinte, jou
         const u = (await c.query(`INSERT INTO utilisateurs (email, nom, mot_de_passe_hash, role, mdp_temporaire, invitation_en_attente, profil) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
           [d.email, d.nom, await hacherAsync(temporaire), d.role, !options.invitations, !!options.invitations, d.profil || null])).rows[0];
         await c.query('INSERT INTO utilisateur_etablissements VALUES ($1, $2)', [u.id, etabId]);
+        if (d.poste) await posteImport(c, u.id, etabId, d.poste, utilisateur);
         comptes.push({ nom: d.nom, courriel: d.email, role: d.role, invitation_en_attente: !!options.invitations,
           ...(!options.invitations ? { mot_de_passe_temporaire: temporaire } : {}) });
       } else if (type === 'utilisateurs') {
         await c.query('UPDATE utilisateurs SET nom = $2, role = $3, profil = COALESCE($4, profil) WHERE id = $1', [d.utilisateur_id, d.nom, d.role, d.profil || null]);
+        if (d.poste) await posteImport(c, d.utilisateur_id, etabId, d.poste, utilisateur);
       }
     }
     if (type === 'utilisateurs' && options.invitations) {

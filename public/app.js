@@ -107,7 +107,8 @@ const nb = (n, dec = 1) => F.nombre(locale(), n, dec);
 const pct = (n, dec = 1) => F.pourcent(locale(), n, dec);
 const duree = (min) => F.duree(locale(), min);
 const nomType = (ty) => (ty ? (langue === 'en' && ty.nom_en) || ty.nom : '');
-const fuseau = () => { try { return configCtx().fuseau; } catch { return undefined; } };
+// Heure locale de l'établissement courant : fuseau saisi, puis position exacte, puis pays (src/fuseau.js) ; repli : profil de pays
+const fuseau = () => { try { return etabCtx()?.fuseau || configCtx().fuseau; } catch { return undefined; } };
 
 /** Applique la langue aux textes fixes de la page (attributs data-i18n). */
 function appliquerLangue() {
@@ -533,6 +534,8 @@ function allerA(vue) {
 function majNomUtilisateur() {
   const u = etat.moi.utilisateur;
   $('#nom-utilisateur').textContent = `${u.nom}${u.role === 'gestionnaire' ? t('barre.gestionnaire') : ''}`;
+  // « Nom · Fonction » (poste de travail de l'établissement courant) : on sait sur chaque écran qui fait quoi
+  if (etat.ctx && window.ArrimoIdentite) window.ArrimoIdentite.barre({ api, etablissement_id: etat.ctx });
   $('#menu-qui').innerHTML = `<strong>${esc(u.nom)}</strong><span>${esc(u.email)}</span>`;
 }
 function majSelecteurCtx() {
@@ -589,6 +592,7 @@ async function demarrer() {
   const defaut = etabs.find((e) => e.type_etablissement === 'hopital' && e.module_actif)
     || etabs.find((e) => e.module_actif && chsldAutorise(e)) || etabs.find(chsldAutorise) || etabs[0];
   etat.ctx = duLien || memoEtab?.id || defaut.id;
+  window.ArrimoIdentite?.barre({ api, etablissement_id: etat.ctx });
   appliquerLangue();   // textes fixes au nom du type de l'établissement courant (RPA, RI, RTF…)
   majSelecteurCtx();
   $('#ecran-connexion').hidden = true;
@@ -674,6 +678,7 @@ const libelleAge = (g) => (g && g !== 'adulte' ? `<span class="badge age-${esc(g
 $('#ctx').onchange = async (e) => {
   etat.ctx = Number(e.target.value);
   window.dispatchEvent(new Event('arrimo:session-reset'));
+  window.ArrimoIdentite?.barre({ api, etablissement_id: etat.ctx });
   etat.question = '';
   ecrire('arrimo-ctx', etat.ctx);
   appliquerLangue();
@@ -2988,7 +2993,7 @@ async function vueAdmin() {
         <td class="note">${c.etablissements.map((e) => esc(nomEtab(e))).join('<br>') || D('tout_le_reseau')}</td>
         <td class="note">${D(c.totp_actif ? 'double_ok' : 'mdp_seul')}${c.mdp_temporaire ? `<br>${D('mdp_temp')}` : ''}</td>
         <td class="note">${c.derniere_connexion ? heure(c.derniere_connexion) : esc(t('general.jamais'))}</td>
-        <td><div class="ligne" style="gap:6px">${c.id === u.id ? '' : `<button class="btn" data-reinit="${c.id}" data-nom="${esc(c.nom)}">${D('reinitialiser')}</button>
+        <td><div class="ligne" style="gap:6px">${c.etablissements.includes(etat.ctx) && ['admin_etab', 'gestionnaire'].includes(u.role) ? `<button class="btn" data-poste="${c.id}" data-nom="${esc(c.nom)}">${D('poste')}</button>` : ''}${c.id === u.id ? '' : `<button class="btn" data-reinit="${c.id}" data-nom="${esc(c.nom)}">${D('reinitialiser')}</button>
           <button class="btn${c.actif ? ' dan' : ''}" data-actif="${c.id}" data-val="${!c.actif}">${D(c.actif ? 'desactiver' : 'reactiver')}</button>`}</div></td></tr>`).join('')}</tbody></table></div></div></div>`;
     const filtrerComptes = () => {
       etat.aclRecherche = $('#a-recherche').value; etat.aclRole = $('#a-role').value; etat.aclStatut = $('#a-statut').value;
@@ -3008,6 +3013,16 @@ async function vueAdmin() {
         montrerSecret(t('admin.compte_cree', { email: r.email }), r.mot_de_passe_temporaire, t('admin.temp_a_transmettre'));
       });
     };
+    // Poste de travail (fonction, département, unité, étage, zone, quart) : direction de l'établissement ; journalisé par le serveur
+    corps.querySelectorAll('[data-poste]').forEach((b) => { b.onclick = async () => {
+      const postes = await api('GET', `/admin/postes?etablissement_id=${etat.ctx}`).catch((e) => { toast(e.message, true); return null; }); if (!postes) return;
+      const p = postes.find((x) => x.id === Number(b.dataset.poste)) || {};
+      const ch = (k, type = 'text', max = 80) => `<div class="champ"><label class="lbl" for="p-${k}">${D(`p_${k}`)}</label><input id="p-${k}" type="${type}" maxlength="${max}" autocomplete="off" value="${esc(p[k] || '')}"></div>`;
+      modale(t('admin.poste_titre', { nom: b.dataset.nom }), `<p class="note">${D('poste_aide')}</p>${ch('fonction')}${ch('departement')}${ch('unite')}<div class="ligne">${ch('etage', 'text', 20)}${ch('zone')}</div>
+        <div class="ligne">${ch('quart_debut', 'time')}${ch('quart_fin', 'time')}</div>`,
+      [{ label: t('general.annuler') }, { label: t('general.enregistrer'), pri: true, run: async () => (await agir(null, () => api('PUT', `/admin/postes/${b.dataset.poste}`, {
+        etablissement_id: etat.ctx, ...Object.fromEntries(['fonction', 'departement', 'unite', 'etage', 'zone', 'quart_debut', 'quart_fin'].map((k) => [k, $(`#p-${k}`).value])) }), t('admin.poste_ok'))) !== null || false }]);
+    }; });
     corps.querySelectorAll('[data-reinit]').forEach((b) => {
       b.onclick = () => modale(t('admin.reinit_titre', { nom: b.dataset.nom }), `<p>${D('reinit_aide')}</p>
         <label class="case"><input type="checkbox" id="r-2fa"> ${D('reinit_2fa')}</label>`,

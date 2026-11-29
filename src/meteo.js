@@ -60,7 +60,10 @@ async function meteo(pool, utilisateur, etabId) {
   if (!active() || !e) return { ville: e?.ville || null, source: 'Open-Meteo', disponible: false };
   if (villesFictives()) { const r = lieuReference(); return meteoA(r.ville, r.latitude, r.longitude); }
   if (e.latitude == null || e.longitude == null) return { ville: e.ville || null, source: 'Open-Meteo', disponible: false };
-  return meteoA(e.ville || null, e.latitude, e.longitude);
+  const m = await meteoA(e.ville || null, e.latitude, e.longitude);
+  // Heure locale selon la position exacte : le fuseau renvoyé pour ces coordonnées est retenu (src/fuseau.js) ; aucune donnée de plus ne sort
+  if (m.disponible && m.fuseau) await require('./fuseau').retenirAuto(pool, etabId, m.fuseau).catch(() => {});
+  return m;
 }
 
 /** Console SH (siège) : météo réelle de la ville de référence. */

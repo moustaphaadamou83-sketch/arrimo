@@ -5,7 +5,7 @@
 (() => {
   const TXT = {
     fr: { bonjour: 'Bonjour, {nom}', role: { entretien: 'Agent d’entretien', coordonnateur: 'Coordination', admin_etab: 'Administration', gestionnaire: 'Gestion du réseau', equipe_soins: 'Équipe de soins' },
-      k_a_nettoyer: 'À nettoyer', k_en_cours: 'Nettoyages en cours', k_a_verifier: 'En attente de vérification', k_prioritaires: 'Tâches prioritaires', k_terminees: 'Terminées aujourd’hui', k_messages: 'Messages non lus',
+      k_lits: 'Lits et chambres à nettoyer', k_civieres: 'Civières à nettoyer', k_arrivees: 'Arrivées attendues (à préparer)', k_depassements: 'Au-delà du seuil Chrono', arrivees: 'Arrivées attendues : chambres à préparer', hors_perimetre: '{n} autre(s) ressource(s) hors de votre périmètre (département, étage ou zone).', k_preparees: 'Préparées aujourd’hui', k_a_nettoyer: 'À nettoyer', k_en_cours: 'Nettoyages en cours', k_a_verifier: 'En attente de vérification', k_prioritaires: 'Tâches prioritaires', k_terminees: 'Terminées aujourd’hui', k_messages: 'Messages non lus',
       en_cours: 'Interventions en cours', prochaines: 'Prochaines interventions', aucune: 'Aucune intervention à faire pour le moment.', terminees: 'Terminées aujourd’hui', taches: 'Mes tâches', aucune_tache: 'Aucune tâche ouverte.',
       lit: 'Lit', civiere: 'Civière', chambre: 'Chambre', departement: 'Département', service: 'Service', unite: 'Unité', etage: 'Étage', liberation: 'Libéré le',
       ph: { attente: 'En attente de nettoyage', nettoyage: 'Nettoyage en cours', verification: 'En attente de vérification', disponible: 'Disponible' },
@@ -14,7 +14,7 @@
       commencer: 'Commencer le nettoyage', terminer: 'Terminer le nettoyage', pret: 'Nettoyé, prêt', signaler: 'Signaler un problème', ouvrir: 'Ouvrir Nettoyage',
       sync: 'Synchronisé à {h}', hors_ligne: 'Connexion interrompue : compteurs figés à la dernière synchronisation ({h}).', inconnue: '—', formations: 'Habilitations', libere_dispo: 'Une ressource libérée n’est disponible qu’après le nettoyage et, si le protocole l’exige, la vérification.' },
     en: { bonjour: 'Hello, {nom}', role: { entretien: 'Housekeeping agent', coordonnateur: 'Coordination', admin_etab: 'Administration', gestionnaire: 'Network management', equipe_soins: 'Care team' },
-      k_a_nettoyer: 'To clean', k_en_cours: 'Cleaning in progress', k_a_verifier: 'Awaiting check', k_prioritaires: 'Priority tasks', k_terminees: 'Done today', k_messages: 'Unread messages',
+      k_lits: 'Beds and rooms to clean', k_civieres: 'Stretchers to clean', k_arrivees: 'Expected arrivals (to prepare)', k_depassements: 'Over the Chrono threshold', arrivees: 'Expected arrivals: rooms to prepare', hors_perimetre: '{n} other resource(s) outside your area (department, floor or zone).', k_preparees: 'Prepared today', k_a_nettoyer: 'To clean', k_en_cours: 'Cleaning in progress', k_a_verifier: 'Awaiting check', k_prioritaires: 'Priority tasks', k_terminees: 'Done today', k_messages: 'Unread messages',
       en_cours: 'Interventions in progress', prochaines: 'Next interventions', aucune: 'No intervention to do right now.', terminees: 'Done today', taches: 'My tasks', aucune_tache: 'No open task.',
       lit: 'Bed', civiere: 'Stretcher', chambre: 'Room', departement: 'Department', service: 'Service', unite: 'Unit', etage: 'Floor', liberation: 'Released at',
       ph: { attente: 'Waiting for cleaning', nettoyage: 'Cleaning in progress', verification: 'Awaiting check', disponible: 'Available' },
@@ -91,19 +91,22 @@
     const id = d.identite; const initiales = String(id.nom || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
     const k = (cle, n, ton, aller) => `<button type="button" class="en-kpi${ton && n ? ` ${ton}` : ''}" data-en-aller="${aller}"><span class="v num">${n}</span><span class="lbl">${T(cle)}</span></button>`;
     const enCours = d.en_cours.filter((r) => r.phase !== 'attente'); const prochaines = d.en_cours.filter((r) => r.phase === 'attente');
-    v.innerHTML = `<section class="panneau-c en-identite"><div class="en-avatar" aria-hidden="true">${e(initiales)}</div><div><h2>${T('bonjour', { nom: id.nom })}</h2>
-        <p class="note">${e(X().role[id.role] || id.role)} · ${e(id.etablissement)}${id.formations?.length ? ` · ${T('formations')} : ${e(id.formations.map((f) => f.formation).join(', '))}` : ''}</p></div>
-        <div class="en-sync">${etatSync()}</div></section>
-      <div class="en-kpis">${k('k_a_nettoyer', d.kpis.a_nettoyer, 'alerte', 'nettoyage')}${k('k_en_cours', d.kpis.en_cours, '', 'nettoyage')}${k('k_a_verifier', d.kpis.a_verifier, '', 'nettoyage')}
-        ${k('k_prioritaires', d.kpis.prioritaires, 'alerte', 'mes-taches')}${k('k_terminees', d.kpis.terminees, 'ok', 'nettoyage')}${k('k_messages', d.kpis.messages_non_lus, '', 'messages')}</div>
+    v.innerHTML = `<div id="en-identite"><section class="panneau-c en-identite"><div class="en-avatar" aria-hidden="true">${e(initiales)}</div><div><h2>${T('bonjour', { nom: id.nom })}</h2>
+        <p class="note">${e(id.fonction || X().role[id.role] || id.role)} · ${e(id.etablissement)}</p></div><div class="en-sync">${etatSync()}</div></section></div>
+      <div class="en-kpis">${k('k_lits', d.kpis.lits_a_nettoyer ?? d.kpis.a_nettoyer, 'alerte', 'nettoyage')}${k('k_civieres', d.kpis.civieres_a_nettoyer ?? 0, 'alerte', 'nettoyage')}${k('k_en_cours', d.kpis.en_cours, '', 'nettoyage')}${k('k_a_verifier', d.kpis.a_verifier, '', 'nettoyage')}
+        ${k('k_prioritaires', d.kpis.prioritaires, 'alerte', 'mes-taches')}${k('k_arrivees', d.kpis.arrivees_attendues ?? 0, 'alerte', 'nettoyage')}${k('k_depassements', d.kpis.depassements ?? 0, 'alerte', 'nettoyage')}${k('k_preparees', d.kpis.terminees, 'ok', 'nettoyage')}${k('k_messages', d.kpis.messages_non_lus, '', 'messages')}</div>
+      ${d.hors_perimetre ? `<p class="note">${T('hors_perimetre', { n: d.hors_perimetre })}</p>` : ''}
       <div class="en-layout"><div>
         <section class="panneau-c"><h3>${T('en_cours')}</h3>${enCours.length ? `<div class="en-grille">${enCours.map((r) => carte(r)).join('')}</div>` : `<p class="note">${T('aucune')}</p>`}</section>
         <section class="panneau-c"><h3>${T('prochaines')}</h3>${prochaines.length ? `<div class="en-grille">${prochaines.map((r) => carte(r)).join('')}</div>` : `<p class="note">${T('aucune')}</p>`}
           <p class="note">${T('libere_dispo')}</p></section></div>
         <aside><div id="en-og"></div><div id="en-taches"></div>
+          ${(d.arrivees || []).length ? `<section class="panneau-c"><h3>${T('arrivees')}</h3><ul class="liste-simple">${d.arrivees.map((a) => `<li><b class="donnee">${e(a.code)}</b>${a.departement ? ` · <span class="donnee">${e(a.departement)}</span>` : ''}${a.etage ? ` · <span class="donnee">${e(a.etage)}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
           <section class="panneau-c"><h3>${T('terminees')} (${d.terminees.length})</h3>${d.terminees.length ? `<ul class="liste-simple en-faites">${d.terminees.slice(0, 8).map(carteFaite).join('')}</ul>` : `<p class="note">—</p>`}</section></aside></div>`;
     v.querySelectorAll('[data-en-aller]').forEach((b) => { b.onclick = () => (b.dataset.enAller === 'messages' ? window.ArrimoConnectInterne?.ouvrir('mes') : o.ouvrir?.(b.dataset.enAller)); });
     window.ArrimoMesTaches?.resume(v.querySelector('#en-taches'), o); window.ArrimoOgProactif?.panneau(v.querySelector('#en-og'), o);
+    // Bandeau d'identité commun (nom, fonction, établissement, département, zone, quart, heure locale) ; état de synchronisation à droite
+    if (window.ArrimoIdentite) window.ArrimoIdentite.bandeau(v.querySelector('#en-identite'), o, `<div class="en-sync">${etatSync()}</div>`);
     o.brancher?.(v); brancherCivieres(v, o); animer(v);
   }
   function brancherCivieres(v, o) {

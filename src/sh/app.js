@@ -786,8 +786,21 @@ function creerAppSh(pool, { env = process.env } = {}) {
     if (!famille) return { famille: null, nav: [], desactives: [] };
     const conf = !h.relie ? { modules: {} } : secours ? await appeler(cible(h.environnement), 'GET', `/sh/organisations-secours/${encodeURIComponent(h.code_etab)}/configuration`)
       : await appeler(cible(h.environnement), 'GET', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/configuration-operationnelle`);
-    return { famille, nav: REG.navDe(famille), seuils: conf.seuils || null, desactives: Object.keys(conf.modules || {}).filter((k) => k.startsWith('sm:') && conf.modules[k] === false).map((k) => k.slice(3)),
+    return { famille, nav: REG.navDe(famille), seuils: conf.seuils || null, heure: conf.heure || null, desactives: Object.keys(conf.modules || {}).filter((k) => k.startsWith('sm:') && conf.modules[k] === false).map((k) => k.slice(3)),
       services_techniques: REG.SERVICES_TECHNIQUES, offres: REG.OFFRES };
+  }));
+  // Heure locale et seuils Chrono d'un établissement (30 nov. 2026) : fuseau saisi (vide = automatique selon la position exacte) ; journalisé
+  api.put('/hopitaux/:id/heure-seuils', route(async (req) => {
+    const h = await hopital(entier(req.params.id));
+    if (!h.relie) throw new ErreurSh(409, 'Créez et reliez d’abord l’établissement dans son environnement.');
+    if (TE.estSecours(h.type_etablissement)) throw new ErreurSh(400, 'Les organisations de secours ont leurs propres seuils.');
+    const b = req.body || {}; const corps = { par: req.u.email };
+    if (b.fuseau !== undefined) { if (b.fuseau !== '' && !require('../fuseau').valide(b.fuseau)) throw new ErreurSh(400, 'Fuseau horaire inconnu (exemple : America/Toronto).'); corps.fuseau = b.fuseau; }
+    if (b.seuils_operations !== undefined) corps.seuils_operations = b.seuils_operations;
+    if (Object.keys(corps).length === 1) throw new ErreurSh(400, 'Aucun changement.');
+    const r = await appeler(cible(h.environnement), 'PUT', `/sh/etablissements/${encodeURIComponent(h.code_etab)}`, corps);
+    await journal(pool, req.u, 'Heure locale et seuils modifiés', `${h.code_etab} · ${h.nom}`, `fuseau ${r.fuseau_saisi || 'automatique'} · seuils ${JSON.stringify(r.seuils_operations || {})}`);
+    return { fuseau_saisi: r.fuseau_saisi, fuseau_auto: r.fuseau_auto, seuils_operations: r.seuils_operations };
   }));
   api.put('/hopitaux/:id/sous-modules', route(async (req) => {
     const h = await hopital(entier(req.params.id));

@@ -198,7 +198,7 @@
    */
   async function construire(v, o) {
     const details = o.details; fuseauCourant = o.fuseau;
-    v.innerHTML = `<div class="ds-accueil">${vueEnsemble(o)}
+    v.innerHTML = `<div class="ds-accueil"><div id="acc-identite"></div>${vueEnsemble(o)}
       <div class="ds-deux">${carteCapacite(o.capacite) || '<div id="acc-flux"></div>'}${carteOg(o)}</div>
       ${carteArrivees(o)}
       <div class="ds-secondaire">${o.chrono ? '<div id="acc-chrono"></div>' : ''}${o.taches ? '<div id="acc-taches"></div>' : ''}<div id="acc-og-proactif"></div>${previsions(o.previsions)}</div>
@@ -211,6 +211,8 @@
       // L'analyse détaillée garde son état (ouverte ou repliée) d'une actualisation à l'autre
       d.open = window.__accDetailsOuvert === true; d.addEventListener('toggle', () => { window.__accDetailsOuvert = d.open; }); }
     lier(v, o); DS().lier(v, o.ouvrir);
+    // Qui est connecté, où, à quel poste et quelle heure locale (cahier « Espaces personnels », 30 nov. 2026)
+    window.ArrimoIdentite?.bandeau(v.querySelector('#acc-identite'), o);
     // Mode supervision (écran mural) : plein écran, gros caractères, actualisation chaque minute ; rien de personnel (bandeau, tâches, détails masqués)
     v.querySelector('[data-acc-supervision]')?.addEventListener('click', () => {
       const actif = document.body.classList.toggle('supervision');

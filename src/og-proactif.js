@@ -15,8 +15,8 @@ async function proactif(pool, u, etabId) {
   const points = [];
   const ajouter = (type, niveau, texte, aller = null) => points.push({ type, niveau, texte, aller });
   const entretien = u.role === 'entretien'; const resp = RESPONSABLES.includes(u.role);
-  const cfg = (await pool.query('SELECT c.nettoyage_cible_min FROM etablissements e JOIN config_pays c ON c.id = e.config_id WHERE e.id = $1', [etabId])).rows[0] || {};
-  const cible = Number(cfg.nettoyage_cible_min) > 0 ? Number(cfg.nettoyage_cible_min) : 30;
+  // Seuil configurable par établissement et par type d'opération (SH), sinon celui du profil de pays
+  const cible = await require('./postes').seuil(pool, etabId, 'nettoyage');
   // Ressources libérées (Entretien) : attentes longues, vérifications, libérations sans heure
   if (entretien || resp) {
     const r = await require('./entretien').ressources(pool, u, etabId, { jour: false });
@@ -29,6 +29,21 @@ async function proactif(pool, u, etabId) {
     const sansHeure = r.en_cours.filter((x) => !x.liberation_le);
     if (sansHeure.length) ajouter('inconnu', 'gris', T(L, `Heure de libération inconnue pour ${sansHeure.map((x) => x.code).join(', ')} : aucune durée n’est estimée.`, `Release time unknown for ${sansHeure.map((x) => x.code).join(', ')}: no duration is estimated.`));
     if (!r.en_cours.length) ajouter('fait', 'vert', T(L, 'Aucune ressource n’attend de nettoyage.', 'No resource is waiting for cleaning.'));
+    // Ordre d'exécution proposé (entretien) : d'abord les lits dont une arrivée est attendue dans la même unité, puis l'attente la plus longue.
+    // Fondé uniquement sur les données (états, heures de libération) ; l'agent décide.
+    if (entretien) {
+      const a = r.en_cours.filter((x) => x.phase === 'attente');
+      if (a.length) {
+        const reserves = (await pool.query(`SELECT DISTINCT un.nom FROM lits x JOIN unites un ON un.id = x.unite_id WHERE x.etablissement_id = $1 AND x.actif AND x.etat = 'reserve'`, [etabId])).rows.map((q) => q.nom);
+        const ordre = [...a].sort((p, q) => (reserves.includes(q.unite) - reserves.includes(p.unite)) || ((q.attente_min || 0) - (p.attente_min || 0))).slice(0, 3);
+        const prem = ordre[0];
+        const pourquoi = reserves.includes(prem.unite) ? T(L, 'une arrivée est attendue dans cette unité', 'an arrival is expected in this unit')
+          : prem.attente_min != null ? T(L, `elle attend depuis ${prem.attente_min} min`, `it has been waiting for ${prem.attente_min} min`) : T(L, 'elle attend le plus longtemps', 'it has waited longest');
+        const prenom = String(u.nom || '').split(/\s+/)[0];
+        ajouter('fait', reserves.includes(prem.unite) ? 'orange' : 'bleu', T(L, `Bonjour ${prenom}, vous avez ${a.length} ressource${a.length > 1 ? 's' : ''} à nettoyer. ${prem.code} est prioritaire : ${pourquoi}. Ordre proposé : ${ordre.map((x) => x.code).join(' → ')}.`,
+          `Hello ${prenom}, you have ${a.length} resource${a.length > 1 ? 's' : ''} to clean. ${prem.code} comes first: ${pourquoi}. Suggested order: ${ordre.map((x) => x.code).join(' → ')}.`), 'nettoyage');
+      }
+    }
   }
   // Mes tâches (moteur unique) : retards et accumulation
   const m = await require('./taches').miennes(pool, u, { etablissement_id: etabId }).catch(() => null);
