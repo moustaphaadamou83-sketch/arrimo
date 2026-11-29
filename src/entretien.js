@@ -54,7 +54,10 @@ async function ressources(pool, u, etabId, { jour = true } = {}) {
       (SELECT j.date FROM journal j WHERE j.civiere_id = x.id AND NOT j.refuse AND j.nouvel_etat = 'occupee' ORDER BY j.id DESC LIMIT 1) AS occupation_debut
     FROM civieres x ${LOC} WHERE x.etablissement_id = $1 AND x.actif AND x.etat = 'nettoyage' ORDER BY x.etat_depuis`, [etabId])).rows;
   const enCours = [...lits, ...civ].map((r) => {
-    const h = { liberation_le: r.liberation_le || r.etat_depuis, occupation_debut: r.occupation_debut,
+    // §8 : la libération de l'épisode courant ne précède jamais l'entrée en nettoyage (etat_depuis) ; une ligne de journal plus ancienne
+    // (démo recalée, épisode antérieur) donnait des durées de plusieurs semaines
+    const lib = r.liberation_le && r.etat_depuis && new Date(r.liberation_le) < new Date(r.etat_depuis) ? r.etat_depuis : (r.liberation_le || r.etat_depuis);
+    const h = { liberation_le: lib, occupation_debut: r.occupation_debut,
       nettoyage_debut: r.intervention_debut || r.nettoyage_debut, nettoyage_fin: r.intervention_fin,
       verification_debut: r.intervention === 'controle_requis' ? r.intervention_fin : null };
     if (h.occupation_debut && new Date(h.occupation_debut) > new Date(h.liberation_le)) h.occupation_debut = null;

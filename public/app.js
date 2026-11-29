@@ -1018,7 +1018,7 @@ async function dessinerCarteRescue(resultat, choix) {
     if (!zone) return;
     if (carteRescue) { carteRescue.remove(); carteRescue = null; }
     carteRescue = L.map(zone, { scrollWheelZoom: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 15, attribution: '&copy; OpenStreetMap' }).addTo(carteRescue);
+    window.ArrimoCarte.fond(L, carteRescue, zone, { maxZoom: 15, langue: etat.langue || document.documentElement.lang || 'fr' });
     const bornes = [];
     const marker = (x, local = false) => {
       if (!Number.isFinite(x.latitude) || !Number.isFinite(x.longitude)) return;
@@ -1100,7 +1100,7 @@ async function dessinerCarte() {
     if (!zone) return;
     if (carteNat) { carteNat.remove(); carteNat = null; }
     carteNat = L.map(zone, { scrollWheelZoom: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 15, attribution: '&copy; OpenStreetMap' }).addTo(carteNat);
+    window.ArrimoCarte.fond(L, carteNat, zone, { maxZoom: 15, langue: etat.langue || document.documentElement.lang || 'fr' });
     const bornes = [];
     for (const p of points) {
       const m = L.circleMarker([p.latitude, p.longitude], { radius: p.moi ? 10 : 7, color: p.moi ? '#0E5E6F' : '#FFFFFF', weight: p.moi ? 3 : 2,
@@ -1108,7 +1108,9 @@ async function dessinerCarte() {
       m.bindPopup(`<strong>${esc(p.nom)}</strong><br>${esc(p.ville || '')}<br>${esc(t(`niveaux.${p.niveau}`))} · ${esc(t('national.libres', { n: p.libres }))}`);
       bornes.push([p.latitude, p.longitude]);
     }
-    if (bornes.length) carteNat.fitBounds(bornes, { padding: [24, 24], maxZoom: 11 });
+    if (bornes.length) carteNat.fitBounds(bornes, { padding: [24, 24], maxZoom: 11 }); else carteNat.setView(window.ArrimoCarte.centreDefaut(), 11);
+    // Position de l'utilisateur (permission demandée) : point « Votre position » ; centrage seulement sans établissement à cadrer
+    window.ArrimoCarte.localiser(L, carteNat, { langue: document.documentElement.lang || 'fr', centrer: !bornes.length });
   } catch (err) { toast(t('national.carte_indisponible'), true); }
 }
 /** « Transférer ici » : la référence, l'urgence et les besoins ; le lit est réservé chez le receveur, qui doit accepter. */
@@ -2523,18 +2525,21 @@ async function orienterVersChsld(litId, code, choisi = null) {
   const S = (k, vars) => esc(t(`nsa.${k}`, vars));
   let dest;
   try { dest = await api('GET', `/nsa/chsld?etablissement_id=${etat.ctx}`); } catch (e) { toast(e.message, true); return; }
+  // Saisie unique (§7) : la fiche du patient (ici ou à l'hôpital qui l'a transféré) préremplit la demande ; rien à ressaisir
+  const idt = await api('GET', `/nsa/lits/${litId}/identite`).catch(() => ({ connue: false }));
   const docsDe = (id) => (dest.find((d) => d.id === Number(id)) || dest[0])?.documents || [];
   const casesDocs = (id) => docsDe(id).map((x) => `<label class="case"><input type="checkbox" data-oc-doc value="${x}" checked> ${esc(t(`chsld.document.${x}`))}</label>`).join('');
   modale(t('nsa.orienter_titre', { lit: code }), dest.length ? `<p class="note">${S('orienter_aide')}</p>
       <label class="lbl" for="oc-chsld">${S('chsld')}</label><select id="oc-chsld">${dest.map((d) => `<option value="${d.id}"${d.id === choisi ? ' selected' : ''}>${esc(d.nom)}${d.type && d.type !== 'CHSLD' ? ` (${esc(d.type)})` : ''} · ${S('chsld_option', { km: d.distance_km, n: d.places_libres })}</option>`).join('')}</select>
       <label class="lbl" for="oc-arrivee">${S('arrivee_souhaitee')}</label><input id="oc-arrivee" type="date">
       <p class="lbl">${S('documents_transmis')}</p><div class="cases" id="oc-docs">${casesDocs(choisi || dest[0]?.id)}</div>
-      <details><summary>${S('identite_titre')}</summary><p class="note">${S('identite_aide')}</p>
-        <div class="ligne"><input id="oc-prenom" placeholder="${S('prenom')}" aria-label="${S('prenom')}"><input id="oc-nom" placeholder="${S('nom')}" aria-label="${S('nom')}"><input id="oc-dn" type="date" aria-label="${S('date_naissance')}"></div></details>`
+      ${idt.connue ? `<p class="note">${icone('check')} ${S(idt.source === 'transfert' ? 'identite_reprise_transfert' : 'identite_reprise')} : <b>${esc(idt.prenom)} ${esc(idt.nom)}</b> · ${esc(idt.date_naissance)}</p>`
+        : `<details open><summary>${S('identite_titre')}</summary><p class="note">${S('identite_aide')}</p>
+        <div class="ligne"><input id="oc-prenom" placeholder="${S('prenom')}" aria-label="${S('prenom')}"><input id="oc-nom" placeholder="${S('nom')}" aria-label="${S('nom')}"><input id="oc-dn" type="date" aria-label="${S('date_naissance')}"></div></details>`}`
     : `<p>${S('aucun_chsld')}</p>`,
   [{ label: t('general.annuler') }, ...(dest.length ? [{ label: t('nsa.orienter_envoyer'), pri: true, run: async () => (await agir(null, () => api('POST', `/nsa/lits/${litId}/orienter-chsld`, {
     chsld_id: Number($('#oc-chsld').value), arrivee_souhaitee: $('#oc-arrivee').value || null, documents: [...document.querySelectorAll('[data-oc-doc]:checked')].map((x) => x.value),
-    prenom: $('#oc-prenom').value || undefined, nom: $('#oc-nom').value || undefined, date_naissance: $('#oc-dn').value || undefined,
+    prenom: $('#oc-prenom')?.value || undefined, nom: $('#oc-nom')?.value || undefined, date_naissance: $('#oc-dn')?.value || undefined,
   }), (r) => t('nsa.orienter_ok', { numero: r.numero, chsld: r.chsld }))) !== null || false }] : [])]);
   if ($('#oc-chsld')) $('#oc-chsld').onchange = () => { $('#oc-docs').innerHTML = casesDocs($('#oc-chsld').value); };
 }
@@ -2632,7 +2637,12 @@ function confirmerPlace(o) {
   if (!o) return;
   const S = (k, vars) => esc(t(`nsa.${k}`, vars));
   const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  const defaut = o.depart_prevu_le ? new Date(o.depart_prevu_le) : (() => { const d = new Date(Date.now() + 86400000); d.setHours(10, 0, 0, 0); return d; })();
+  // Défaut : aujourd'hui, dans au moins 1 h (quart d'heure suivant) ; le lendemain 10 h seulement si l'heure tombe après 21 h
+  const defaut = o.depart_prevu_le ? new Date(o.depart_prevu_le) : (() => {
+    const d = new Date(Math.ceil((Date.now() + 3600000) / 900000) * 900000);
+    if (d.getHours() >= 21 || d.getDate() !== new Date().getDate()) { d.setTime(Date.now() + 86400000); d.setHours(10, 0, 0, 0); }
+    return d;
+  })();
   const codes = (o.documents || []).map((x) => x.code);
   modale(t('nsa.confirmer_place_titre', { numero: o.numero, dest: o.chsld }), `<p class="note">${S('cp_aide')}</p>
     <label class="case"><input type="checkbox" id="cp-accord"${o.acceptation_equipe_le ? ' checked' : ''}> ${S('cp_accord')}</label>

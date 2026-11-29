@@ -133,6 +133,13 @@ async function creer(pool, u, b) {
     }
     const ouverte = (await c.query(`SELECT numero FROM prealertes WHERE unite_id = $1 AND statut = ANY($2)`, [unite.id, OUVERTES])).rows[0];
     if (ouverte) throw new ErreurHttp(409, 'prealerte_deja_ouverte', { numero: ouverte.numero });
+    // Cahier de stabilisation (29 nov. 2026) : un véhicule déjà engagé sur un transport (en cours, accepté ou affecté par le CCS
+    // pour maintenant) ne peut pas ouvrir une autre mission ; le transport prolongé par cette préalerte est exclu.
+    const engage = (await c.query(`SELECT numero FROM demandes_transport WHERE unite_id = $1 AND id <> $2
+      AND (statut IN ('en_route', 'pris_en_charge') OR ((statut = 'acceptee' OR (statut = 'demandee' AND affectee_ccs_le IS NOT NULL))
+        AND COALESCE(plage_confirmee_debut, plage_debut, heure_souhaitee, now()) < now() + interval '180 minutes')) LIMIT 1`,
+    [unite.id, transport ? transport.id : 0])).rows[0];
+    if (engage) throw new ErreurHttp(409, 'vehicule_deja_engage', { unite: unite.numero, mission: engage.numero });
     const equipage = ROLES_CCS.includes(u.role) ? [] : await lireEquipage(c, b.equipage, unite.organisation_id, u);
     const mission = b.mission_externe == null || b.mission_externe === '' ? null : String(b.mission_externe).slice(0, 64);
     const pa = (await c.query(`INSERT INTO prealertes (numero, organisation_id, unite_id, destination_id, priorite, categorie, equipage, heure_prevue, cle_idempotence, cree_par, mission_externe, connecteur_id, demande_transport_id)
@@ -545,8 +552,10 @@ async function position(pool, u, uniteId, b) {
     await require('./chrono').traiterPosition(c, un, { latitude: lat, longitude: lon, heure, precision_m: precision });
   });
   const eta = await recalculerEta(pool, un.id, { latitude: lat, longitude: lon });
+  // Transport organisé par le CCS : arrivée estimée vers la prochaine étape et préalertes à 10 / 5 min (§6)
+  const pt = await require('./prealertes-transport').apresPosition(pool, un.id, { latitude: lat, longitude: lon }).catch(() => null);
   require('./flux').signaler();
-  return { enregistree: true, ...(eta ? { eta } : {}) };
+  return { enregistree: true, ...(eta ? { eta } : {}), ...(pt ? { transport: pt } : {}) };
 }
 /**
  * Heure d'arrivée de la préalerte ouverte de l'unité, depuis la position transmise : temps de route OSRM, sinon distance à vol d'oiseau

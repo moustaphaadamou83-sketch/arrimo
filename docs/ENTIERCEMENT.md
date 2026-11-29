@@ -14,11 +14,12 @@ Fichier `.env` de chaque environnement (droits 600, jamais dans le dépôt) :
 
 | Domaine | Variables |
 |---|---|
-| Base et service | `DATABASE_URL`, `HOST`, `PORT`, `ARRIMO_ENV` (demo, recette, pilote, production), `ARRIMO_DOMAINE`, `ARRIMO_URL`, `PG_POOL_MAX`, `PG_POOL_ATTENTE_MS`, `SESSION_HEURES` |
+| Base et service | `DATABASE_URL`, `HOST`, `PORT`, `ARRIMO_ENV` (demo, recette, pilote, production), `ARRIMO_DOMAINE`, `ARRIMO_URL`, `PG_POOL_MAX`, `PG_POOL_ATTENTE_MS`, `SESSION_HEURES`, `ARRIMO_FUSEAU` (fuseau de référence, défaut America/Toronto) |
 | Sécurité | `ARRIMO_MFA_ENCRYPTION_KEY`, `ARRIMO_2FA_ADMIN`, `API_LIMITE_SESSION`, `API_LIMITE_ANONYME`, `API_JETONS_PAR_IP`, `API_LIMITE_SH`, `PROCHES_LIMITE_IP` |
 | Console SH | `SH_DATABASE_URL`, `SH_API_KEY`, `SH_MFA_ENCRYPTION_KEY`, `SH_PUBLIC_URL`, `SH_INITIAL_ADMIN_EMAIL`, `SH_DOCUMENTS_DIR`, `SH_PRODUCTIONS`, `SH_SESSION_HEURES`, `SH_FUSEAU` |
 | Courriel | `SMTP_URL`, `COURRIEL_EXPEDITEUR`, `SH_COURRIEL_CONTACT`, `SH_COURRIEL_NOREPLY` |
 | Itinéraires (OSRM) | `ARRIMO_ROUTEUR_URL`, `ARRIMO_ROUTEUR_NOM`, `ARRIMO_ROUTEUR_PROFIL`, `ARRIMO_ROUTEUR_CLE`, `ARRIMO_ROUTAGE_TIMEOUT_MS` |
+| Carte | `ARRIMO_CARTE_TUILES` (modèle https des tuiles), `ARRIMO_CARTE_CENTRE` (centre par défaut « lat,lon ») |
 | Notifications push | `ARRIMO_VAPID_PUBLIQUE`, `ARRIMO_VAPID_PRIVEE`, `ARRIMO_VAPID_SUJET`, `ARRIMO_PUSH_HOTES` |
 | Démonstration | `ARRIMO_DEMO`, `DEMO_MOT_DE_PASSE`, `ARRIMO_PATIENTS_FICTIFS`, `ARRIMO_METEO`, `ARRIMO_METEO_LIEU`, `SIMULATION_MINUTES` |
 | Coordination (tâches périodiques) | `SUIVI_ALERTES_MINUTES` (période du suivi des alertes et du contrôle de couverture, 2 min par défaut) |

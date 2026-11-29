@@ -1,9 +1,13 @@
 const { Pool } = require('pg');
 const { MESSAGES, formater } = require('./erreurs');
 
+/** Fuseau de référence (Québec). Le serveur peut tourner dans un autre fuseau : dates SQL (current_date, ::date) et Node alignés sur ce fuseau. */
+const FUSEAU = process.env.ARRIMO_FUSEAU || 'America/Toronto';
+if (!process.env.TZ) process.env.TZ = FUSEAU;
+
 function creerPool(url) {
   // Une connexion attendue plus de 10 s : erreur plutôt qu'attente sans fin
-  return new Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX || 20), connectionTimeoutMillis: Number(process.env.PG_POOL_ATTENTE_MS || 10000) });
+  return new Pool({ connectionString: url, options: `-c timezone=${FUSEAU}`, max: Number(process.env.PG_POOL_MAX || 20), connectionTimeoutMillis: Number(process.env.PG_POOL_ATTENTE_MS || 10000) });
 }
 
 /** Exécute fn dans une transaction. Annule tout si une erreur survient. */
@@ -38,4 +42,4 @@ class ErreurHttp extends Error {
   }
 }
 
-module.exports = { creerPool, transaction, ErreurHttp };
+module.exports = { FUSEAU, creerPool, transaction, ErreurHttp };

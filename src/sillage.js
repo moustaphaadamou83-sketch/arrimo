@@ -157,7 +157,7 @@ async function fil(pool, u, objet, id) {
         NULL AS motif, u.nom AS auteur, 0 AS corrections
       FROM objets_visibles o JOIN demande_transport_evenements e ON o.objet = 'demande_transport' AND o.id = e.demande_id
       LEFT JOIN utilisateurs u ON u.id = e.utilisateur_id
-      WHERE e.type IN ('affecter', 'replanifier', 'sur_place', 'remis', 'terminer', 'incident', 'annuler', 'archiver')
+      WHERE e.type IN ('affecter', 'affecter_ccs', 'reaffecter_ccs', 'desaffecter_ccs', 'replanifier', 'sur_place', 'remis', 'terminer', 'incident', 'annuler', 'archiver')
     )
     SELECT * FROM heures UNION ALL SELECT * FROM departs_nsa WHERE heure IS NOT NULL
     UNION ALL SELECT op.* FROM operations_transport op WHERE NOT EXISTS

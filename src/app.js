@@ -35,6 +35,7 @@ function creerApp(pool, options = {}) {
   app.use('/api/connecteurs/hl7v2', express.text({ type: ['application/hl7-v2', 'x-application/hl7-v2+er7', 'text/plain'], limit: '100kb' }));
   // Arrimo Connect : le corps brut est gardé pour vérifier la signature HMAC des systèmes partenaires
   app.use(express.json({ limit: '50kb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/connect/')) req.rawBody = buf.toString('utf8'); } }));
+  const carteCfg = require('./carte').config();
   app.use((req, res, next) => {
     // DSN (22 nov. 2026) : affiché dans l'onglet de l'application, donc dans un cadre de la MÊME origine seulement ; tout le reste : jamais dans un cadre
     const cadre = req.path === '/dsn' || req.path.startsWith('/dsn/');
@@ -42,13 +43,13 @@ function creerApp(pool, options = {}) {
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': cadre ? 'SAMEORIGIN' : 'DENY',
       'Referrer-Policy': 'no-referrer',
-      // Géolocalisation : écran Ambulance seulement (position facultative, partagée par l'équipe)
-      'Permissions-Policy': `camera=(), geolocation=(${['/secours', '/intervenant'].includes(req.path) ? 'self' : ''}), payment=(), microphone=(self)`,
+      // Géolocalisation : écran Ambulance (position facultative, partagée par l'équipe) et carte opérationnelle (centrage, jamais transmis)
+      'Permissions-Policy': `camera=(), geolocation=(${['/', '/index.html', '/secours', '/intervenant'].includes(req.path) ? 'self' : ''}), payment=(), microphone=(self)`,
       // Réponses de l'API jamais conservées par le navigateur ni par un intermédiaire
       ...(req.path.startsWith('/api/') ? { 'Cache-Control': 'no-store' } : {}),
       // Police hébergée ici (aucun appel à un service tiers)
       // Tuiles de la carte nationale : OpenStreetMap (images seulement)
-      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; "
+      'Content-Security-Policy': `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${carteCfg.origine}; `
         + `font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors ${cadre ? "'self'" : "'none'"}`,
     });
     next();
@@ -57,6 +58,8 @@ function creerApp(pool, options = {}) {
   app.get(['/formation', '/formation/'], (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'formation', 'index.html')));
   // Registre universel des modules (27 nov. 2026) : même fichier pour le serveur et l'interface (une seule source)
   app.get('/registre-modules.js', (req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'registre-modules.js')));
+  // Fond de carte configurable (tuiles, attribution, position par défaut) : lu avant carte-arrimo.js
+  app.get('/carte-config.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').send(require('./carte').script()));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   // Pages légales, accessibles sans connexion (français et anglais)
   app.get('/proches', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'proches.html')));
@@ -254,6 +257,7 @@ function creerApp(pool, options = {}) {
     const ok = (req.method === 'GET' && ['/moi', '/nettoyage', '/meteo', '/og/configuration', '/chsld/taches', '/chsld/places', '/chrono/universel', '/entretien/cycle', '/entretien/accueil', '/og/proactif'].includes(req.path)) || req.path.startsWith('/moi/')
       || req.path.startsWith('/formation/')   // Module Formation : son parcours Hygiène et salubrité
       || (req.method === 'GET' && req.path === '/taches/miennes')
+      || (req.method === 'GET' && req.path === '/prealertes-transport') || (req.method === 'POST' && /^\/prealertes-transport\/\d+\/action$/.test(req.path))   // §6 : préparation des chambres
       || req.path.startsWith('/messagerie/')   // Arrimo Connect : communications internes (mêmes droits que tout employé)
       || (req.method === 'POST' && req.path === '/copilote/question')   // OG : chambres et préparations seulement (src/copilote.js)
       || (req.method === 'POST' && /^\/chsld\/taches\/\d+\/statut$/.test(req.path))
@@ -649,6 +653,7 @@ function creerApp(pool, options = {}) {
   const nc = require('./nsa-chsld');
   api.get('/nsa/chsld', route((req) => nc.destinations(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
   api.get('/nsa/orientations-chsld', route((req) => nc.liste(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
+  api.get('/nsa/lits/:id/identite', route((req) => nc.identiteLit(pool, req.utilisateur, entier(req.params.id, 'id'))));   // §7 saisie unique : formulaire prérempli
   api.post('/nsa/lits/:id/orienter-chsld', route((req) => nc.orienter(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   // Rapports (27 nov. 2026) : export Excel des tableaux affichés dans Performance (générateur XLSX existant, export journalisé)
   api.post('/rapports/excel', async (req, res, next) => {
@@ -757,10 +762,14 @@ function creerApp(pool, options = {}) {
   api.post('/coordinations/:id/transport', route((req) => tr.demander(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   api.post('/transports/:id/action', route((req) => tr.agir(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   api.get('/secours/transports', route((req) => tr.liste(pool, req.utilisateur, {})));
+  api.get('/secours/transports/:id/recommandations', route((req) => tr.recommander(pool, req.utilisateur, entier(req.params.id, 'id'))));   // OG recommande, le CCS décide
   api.get('/secours/transports/:id', route((req) => tr.fiche(pool, req.utilisateur, entier(req.params.id, 'id'), {})));
   api.post('/secours/transports/:id/action', route((req) => tr.agir(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   /* ---------- Préhospitalier : préalertes (Liaison Secours), unités, positions ---------- */
   const pa = require('./prealertes');
+  // Préalertes de transport des établissements (§6) : historique, reçue / consultée / prise en compte, transports en approche
+  api.get('/prealertes-transport', route((req) => require('./prealertes-transport').liste(pool, req.utilisateur, req.query.etablissement_id)));
+  api.post('/prealertes-transport/:id/action', route((req) => require('./prealertes-transport').agir(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   api.get('/secours/prealertes', route((req) => pa.liste(pool, req.utilisateur, req.query)));
   api.post('/secours/prealertes', route(async (req) => {
     const r = await pa.creer(pool, req.utilisateur, req.body);

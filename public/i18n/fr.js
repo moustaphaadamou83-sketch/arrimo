@@ -656,7 +656,7 @@ window.ARRIMO_I18N.fr = {
     orienter_chsld: 'Demander une place', vers_chsld: 'Demande en cours · {chsld}', orienter_titre: 'Lit {lit} · Demander une place d’hébergement',
     orienter_aide: 'Une demande d’hébergement est transmise au CHSLD choisi, qui décide de la place. Du plus proche au plus loin. Aucune donnée clinique n’est transmise.',
     chsld: 'CHSLD', chsld_option: '{km} km · {n|# place libre|# places libres}', arrivee_souhaitee: 'Arrivée souhaitée', documents_transmis: 'Documents transmis',
-    identite_titre: 'Fiche d’identification (si l’hôpital n’en a pas)', identite_aide: 'Données fictives seulement. Sans fiche à l’hôpital, ces trois champs sont requis.',
+    identite_reprise: 'Identité reprise de la fiche du patient', identite_reprise_transfert: 'Identité reprise de la fiche transmise avec le transfert', identite_titre: 'Fiche d’identification (si l’hôpital n’en a pas)', identite_aide: 'Données fictives seulement. Sans fiche à l’hôpital, ces trois champs sont requis.',
     prenom: 'Prénom', nom: 'Nom', date_naissance: 'Date de naissance', aucun_chsld: 'Aucun CHSLD ne reçoit de demandes d’hébergement pour le moment.',
     orienter_envoyer: 'Transmettre la demande', orienter_ok: 'Demande {numero} transmise à {chsld}.',
     sorties_titre: 'Demandes de place d’hébergement', sorties_aide: 'La ressource propose et accepte une place ; l’équipe la confirme avec l’usager ou la famille et organise le départ ; la ressource confirme l’arrivée. Le lit part au nettoyage au départ.',

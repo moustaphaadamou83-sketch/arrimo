@@ -573,6 +573,8 @@ async function avancerTransfert(pool, utilisateur, transfertId, etape, corps = {
     } else if (etape === 'transport') {
       maj.transport_info = t.urgent ? `${t.transport_libelle} prioritaire` : t.transport_libelle;
       journal = 'Transport organisé';
+      // Cahier de stabilisation (29 nov. 2026) : la mission part au CCS compétent, qui dispatche l'ambulance
+      await require('./transports').creerDepuisTransfert(c, t, utilisateur);
     } else if (etape === 'depart') {
       if (!Number.isFinite(Number(t.minutes_route)) || !t.route_actualise_le) {
         throw new ErreurHttp(409, 'itineraire_introuvable');

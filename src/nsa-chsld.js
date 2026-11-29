@@ -52,12 +52,37 @@ async function destinations(pool, u, etabId) {
 }
 
 /** Identité fictive du patient : fiche de l'hôpital (démo, recette) ; sinon saisie par la coordination. */
+/**
+ * Fiche existante du patient (saisie unique, cahier de stabilisation §7) : à cet hôpital, sinon à l'établissement qui l'a transféré ici
+ * (chaîne des transferts reçus, 3 étapes au plus). Aucune copie créée : la fiche d'origine est lue, jamais dupliquée.
+ */
+async function ficheConnue(c, hopitalId, ref) {
+  let etab = hopitalId; const vus = new Set();
+  for (let i = 0; i < 4 && etab && !vus.has(etab); i += 1) {
+    vus.add(etab);
+    const p = (await c.query(`SELECT prenom, nom, date_naissance FROM patients WHERE etablissement_id = $1 AND reference = $2 AND prenom IS NOT NULL AND nom IS NOT NULL AND date_naissance IS NOT NULL
+      ORDER BY id DESC LIMIT 1`, [etab, ref])).rows[0];
+    if (p) return { prenom: p.prenom, nom: p.nom, date_naissance: String(p.date_naissance.toISOString?.() || p.date_naissance).slice(0, 10), source: etab === hopitalId ? 'hopital' : 'transfert', etablissement_id: etab };
+    etab = (await c.query("SELECT origine_id FROM transferts WHERE destination_id = $1 AND patient_ref = $2 AND statut <> 'refuse' ORDER BY id DESC LIMIT 1", [etab, ref])).rows[0]?.origine_id;
+  }
+  return null;
+}
 async function identite(c, hopitalId, ref, b) {
-  const p = (await c.query(`SELECT prenom, nom, date_naissance FROM patients WHERE etablissement_id = $1 AND reference = $2 ORDER BY id DESC LIMIT 1`, [hopitalId, ref])).rows[0];
-  if (p) return { prenom: p.prenom, nom: p.nom, date_naissance: String(p.date_naissance.toISOString?.() || p.date_naissance).slice(0, 10) };
+  const p = await ficheConnue(c, hopitalId, ref);
+  if (p) return { prenom: p.prenom, nom: p.nom, date_naissance: p.date_naissance };
   const x = { prenom: texte(b.prenom), nom: texte(b.nom), date_naissance: dateIso(b.date_naissance) };
   if (!x.prenom || !x.nom || !x.date_naissance) throw new ErreurHttp(400, 'resident_identite_requise');
   return x;
+}
+
+/** Identité déjà connue pour le patient de ce lit (formulaire prérempli : rien à ressaisir). */
+async function identiteLit(pool, u, litId) {
+  const l = (await pool.query('SELECT etablissement_id, patient_ref FROM lits WHERE id = $1', [litId])).rows[0];
+  if (!l) throw new ErreurHttp(404, 'lit_introuvable');
+  await hopital(pool, u, l.etablissement_id, { gerer: true });
+  if (!l.patient_ref) return { connue: false };
+  const p = await ficheConnue(pool, l.etablissement_id, l.patient_ref);
+  return p ? { connue: true, source: p.source, prenom: p.prenom, nom: p.nom, date_naissance: p.date_naissance } : { connue: false };
 }
 
 /** « Orienter vers un CHSLD » : transmet une demande d'hébergement pour le patient NSA de ce lit. */
@@ -195,4 +220,4 @@ async function avertirHopital(c, d, statut) {
   await notifier(c, d.hopital_id, null, `nsa_${statut}`, { numero: d.numero, dest });
 }
 
-module.exports = { destinations, orienter, liste, confirmerPlace, confirmerDepart, avertirHopital, TRANSPORTS };
+module.exports = { destinations, orienter, identiteLit, ficheConnue, liste, confirmerPlace, confirmerDepart, avertirHopital, TRANSPORTS };

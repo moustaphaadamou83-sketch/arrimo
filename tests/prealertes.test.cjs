@@ -217,7 +217,9 @@ test('écran Secours : page dédiée, géolocalisation permise là seulement, ur
   const page = await fetch(`${base}/secours`);
   assert.strictEqual(page.status, 200); assert.match(await page.text(), /secours\.js/);
   assert.match(page.headers.get('permissions-policy'), /geolocation=\(self\)/);
-  assert.match((await fetch(`${base}/`)).headers.get('permissions-policy'), /geolocation=\(\)/);
+  // Carte opérationnelle (29 nov. 2026) : l'accueil peut demander la position pour centrer la carte ; ailleurs, toujours refusée
+  assert.match((await fetch(`${base}/`)).headers.get('permissions-policy'), /geolocation=\(self\)/);
+  assert.match((await fetch(`${base}/direction`)).headers.get('permissions-policy'), /geolocation=\(\)/);
   // Urgences de la région : seulement les hôpitaux qui reçoivent les préalertes, triés par distance à vol d'oiseau
   const d = await appel('para', 'GET', '/secours/destinations?latitude=45.40&longitude=-71.89');
   assert.strictEqual(d.statut, 200, JSON.stringify(d.corps));
@@ -363,6 +365,24 @@ test('Liaison Établissements : demande de transport d’un CHSLD vers une ambul
   assert.match(dt.numero, /^DT-\d{6}$/); assert.deepStrictEqual(dt.infos, { accessibilite: ['fauteuil'], accompagnateur: true, langue: 'fr' });
   assert.strictEqual((await appel('ch', 'POST', `/coordinations/${co}/transport`, { organisation_id: ids.ambB })).corps.code, 'transport_deja_demande');
   assert.ok((await pool.query("SELECT 1 FROM notifications WHERE etablissement_id = $1 AND code = 'transport_demande'", [ids.mb])).rowCount, 'l’hôpital est averti');
+  // Cahier de stabilisation (29 nov. 2026) : un CCS compétent couvre la région ; l'équipage ne reçoit rien avant son affectation
+  assert.ok(!(await appel('para', 'GET', '/secours/transports')).corps.some((x) => x.id === dt.id), 'aucune mission avant l’affectation du CCS');
+  assert.strictEqual((await appel('para', 'POST', `/secours/transports/${dt.id}/action`, { action: 'accepter', unite_id: ids.u2 })).corps.code, 'affectation_ccs_requise');
+  assert.deepStrictEqual((await appel('ccs', 'GET', '/secours/transports')).corps.find((x) => x.id === dt.id).actions, ['affecter_ccs']);
+  // Non-régression (test du 29 nov. 2026, DT-000027 / PA-000004) : un véhicule avec une préalerte ouverte n'est ni proposé ni affectable
+  const ouvertesU2 = (await pool.query(`SELECT numero FROM prealertes WHERE unite_id = $1 AND statut NOT IN ('cloturee', 'annulee', 'remplacee')`, [ids.u2])).rows;
+  assert.ok(ouvertesU2.length, 'le scénario part d’une préalerte ouverte');
+  let reco = (await appel('ccs', 'GET', `/secours/transports/${dt.id}/recommandations`)).corps;
+  assert.deepStrictEqual(reco.unites.find((x) => x.unite_id === ids.u2).eligible, false);
+  const refus = await appel('ccs', 'POST', `/secours/transports/${dt.id}/action`, { action: 'affecter_ccs', unite_id: ids.u2 });
+  assert.deepStrictEqual([refus.statut, refus.corps.code], [409, 'vehicule_deja_engage']);
+  assert.match(refus.corps.erreur, /12-35/);
+  await pool.query("UPDATE prealertes SET statut = 'cloturee' WHERE unite_id = $1 AND statut NOT IN ('cloturee', 'annulee', 'remplacee')", [ids.u2]);
+  reco = (await appel('ccs', 'GET', `/secours/transports/${dt.id}/recommandations`)).corps;
+  assert.ok(reco.unites.some((x) => x.unite_id === ids.u2 && x.eligible), JSON.stringify(reco.unites));
+  assert.strictEqual((await appel('para', 'GET', `/secours/transports/${dt.id}/recommandations`)).statut, 403, 'OG du CCS seulement');
+  assert.strictEqual((await appel('ccs', 'POST', `/secours/transports/${dt.id}/action`, { action: 'affecter_ccs', unite_id: ids.u2 })).statut, 200);
+  assert.ok((await pool.query("SELECT 1 FROM notifications WHERE etablissement_id = $1 AND code = 'transport_affecte'", [ids.mb])).rowCount, 'préalerte de la destination');
   // L'ambulance A voit la demande : référence, lieux, informations de transport ; jamais le nom du résident
   const vue = (await appel('para', 'GET', '/secours/transports')).corps.find((x) => x.id === dt.id);
   assert.deepStrictEqual([vue.resident_ref, vue.origine, vue.origine_adresse, vue.destination], ['R-90001', 'CHSLD fictif des Pins', '12, rue des Pins', 'Hôpital Mont-Bellevue']);
@@ -372,9 +392,9 @@ test('Liaison Établissements : demande de transport d’un CHSLD vers une ambul
   assert.ok(!(await appel('paraB', 'GET', '/secours/transports')).corps.some((x) => x.id === dt.id));
   assert.strictEqual((await appel('paraB', 'POST', `/secours/transports/${dt.id}/action`, { action: 'accepter', unite_id: ids.u3 })).statut, 404);
   const ccs = (await appel('ccs', 'GET', '/secours/transports')).corps.find((x) => x.id === dt.id);
-  assert.deepStrictEqual(ccs.actions, []);
-  // Étapes de l'ambulance, dans l'ordre ; l'unité doit être celle de l'entreprise
-  assert.strictEqual((await appel('para', 'POST', `/secours/transports/${dt.id}/action`, { action: 'accepter', unite_id: ids.u3 })).corps.code, 'unite_introuvable');
+  assert.deepStrictEqual(ccs.actions, ['reaffecter_ccs', 'desaffecter_ccs']);
+  // Étapes de l'ambulance, dans l'ordre ; seule l'unité affectée par le CCS accepte
+  assert.strictEqual((await appel('para', 'POST', `/secours/transports/${dt.id}/action`, { action: 'accepter', unite_id: ids.u3 })).corps.code, 'affectation_ccs_unite');
   assert.strictEqual((await appel('para', 'POST', `/secours/transports/${dt.id}/action`, { action: 'pris_en_charge' })).corps.code, 'transport_statut_incompatible');
   let r = await appel('para', 'POST', `/secours/transports/${dt.id}/action`, { action: 'accepter', unite_id: ids.u2 });
   assert.deepStrictEqual([r.statut, r.corps.statut], [200, 'acceptee']);
@@ -401,7 +421,7 @@ test('Liaison Établissements : demande de transport d’un CHSLD vers une ambul
   assert.deepStrictEqual(ogc.intentions, ['transports']); assert.match(ogc.reponse, new RegExp(`${dt.numero} · R-90001 → Hôpital Mont-Bellevue · Ambulances fictives A : arrivé à destination \\(unité 12-35\\)`));
   // Historique complet et immuable, visible par l'établissement d'origine et par l'hôpital
   const f = (await appel('ch', 'GET', `/transports/${dt.id}?etablissement_id=${ch}`)).corps;
-  assert.deepStrictEqual(f.evenements.map((e) => e.type), ['demandee', 'accepter', 'en_route', 'pris_en_charge', 'arrivee']);
+  assert.deepStrictEqual(f.evenements.map((e) => e.type), ['demandee', 'affecter_ccs', 'accepter', 'en_route', 'pris_en_charge', 'arrivee']);
   assert.strictEqual((await appel('tremblay', 'GET', `/transports/${dt.id}?etablissement_id=${ids.mb}`)).statut, 200);
   assert.strictEqual((await appel('bouchard', 'GET', `/transports/${dt.id}?etablissement_id=${ids.sl}`)).statut, 404);
   await assert.rejects(pool.query('DELETE FROM demande_transport_evenements'));
@@ -610,6 +630,7 @@ test('parcours démo : malaise au CHSLD → transport → préalerte qui le prol
   const corps = { unite_id: ids.u1, destination_id: ids.mb, priorite: 'urgente', categorie: 'respiratoire', delai_min: 12, demande_transport_id: dt.id };
   // Avant la prise en charge : refusé (le transport n'a pas encore le résident)
   assert.strictEqual((await appel('para', 'POST', '/secours/prealertes', corps)).corps.code, 'transport_statut_incompatible');
+  assert.strictEqual((await appel('ccs', 'POST', `/secours/transports/${dt.id}/action`, { action: 'affecter_ccs', unite_id: ids.u1 })).statut, 200);
   for (const a of [{ action: 'accepter', unite_id: ids.u1 }, { action: 'en_route' }, { action: 'pris_en_charge' }]) assert.strictEqual((await appel('para', 'POST', `/secours/transports/${dt.id}/action`, a)).statut, 200);
   assert.strictEqual((await appel('para', 'POST', '/secours/prealertes', { ...corps, unite_id: ids.u2 })).corps.code,
     'transport_statut_incompatible', 'un autre véhicule de la même entreprise ne peut pas prolonger cette mission');
@@ -683,6 +704,7 @@ test('hébergement : urgences proches (capacités globales), type d’urgence et
   assert.strictEqual((await appel('ch', 'POST', `/coordinations/${co}/transport`, { organisation_id: ids.ambA, hopital_prefere_id: 999999 })).corps.code, 'hopital_introuvable');
   const dt = (await appel('ch', 'POST', `/coordinations/${co}/transport`, { organisation_id: ids.ambA, categorie: 'cardiaque', hopital_prefere_id: ids.sl })).corps;
   assert.ok(dt.id, JSON.stringify(dt));
+  assert.strictEqual((await appel('ccs', 'POST', `/secours/transports/${dt.id}/action`, { action: 'affecter_ccs', unite_id: ids.u4 })).statut, 200);
   const vue = (await appel('para', 'GET', '/secours/transports')).corps.find((x) => x.id === dt.id);
   assert.deepStrictEqual([vue.categorie_urgence, vue.hopital_prefere, vue.destination], ['cardiaque', 'CHU Saint-Laurent', 'Hôpital Mont-Bellevue']);
   for (const a of [{ action: 'accepter', unite_id: ids.u4 }, { action: 'en_route' }, { action: 'pris_en_charge' }]) assert.strictEqual((await appel('para', 'POST', `/secours/transports/${dt.id}/action`, a)).statut, 200);
@@ -793,6 +815,8 @@ test('Arrimo Connect v1 (parcours final) : état des véhicules reçu, disponibi
     assert.ok(r.corps.urgences.every((h) => 'civieres_libres' in (h.urgence || { civieres_libres: null })));
     // Webhook abonné aux préalertes : la confirmation de l'hôpital y est poussée (sans profil)
     await pool.query("INSERT INTO webhooks (organisation_id, nom, url, secret, evenements) VALUES ($1, 'Fictif', 'https://exemple.invalid/h', 'x', '{prealerte}')", [ids.ambA]);
+    // Le transport du test précédent occupe encore 12-40 : terminé ici, sinon la nouvelle préalerte est refusée (véhicule engagé)
+    await pool.query("UPDATE demandes_transport SET statut = 'arrivee', arrivee_le = now() WHERE unite_id = $1 AND statut IN ('acceptee', 'en_route', 'pris_en_charge')", [ids.u4]);
     await pool.query("UPDATE prealertes SET statut = 'annulee' WHERE unite_id = $1 AND statut NOT IN ('cloturee', 'annulee', 'remplacee')", [ids.u4]);
     const pa = await connect(sys, 'POST', '/connect/v1/prealertes', { unite_numero: '12-40', destination_id: ids.mb, priorite: 'urgente', categorie: 'medicale', delai_min: 10, cle_envoi: 'connect-final-0001' });
     assert.strictEqual(pa.statut, 200, JSON.stringify(pa.corps));
@@ -872,6 +896,8 @@ test('SH et connexions externes : organisation de secours et profils, modules un
     r = await sh('POST', '/sh/connexions/MB', { genre: 'webhook', nom: 'SIH fictif', url: `http://127.0.0.1:${srv.address().port}/arrimo`, evenements: ['prealerte'], courriel_technique: 'it@mb.exemple' });
     assert.strictEqual(r.statut, 200, JSON.stringify(r.corps));
     const secretWh = (await remise()).secret; const whId = r.corps.id;
+    // Transports laissés en cours par les tests précédents : terminés, sinon le véhicule reste réellement engagé (refus attendu)
+    await pool.query("UPDATE demandes_transport SET statut = 'arrivee', arrivee_le = now() WHERE unite_id = ANY($1) AND statut IN ('acceptee', 'en_route', 'pris_en_charge')", [[ids.u1, ids.u2]]);
     await pool.query("UPDATE prealertes SET statut = 'annulee' WHERE unite_id = $1 AND statut NOT IN ('cloturee', 'annulee', 'remplacee')", [ids.u1]);
     const pa = (await appel('para', 'POST', '/secours/prealertes', { unite_id: ids.u1, destination_id: ids.mb, priorite: 'urgente', categorie: 'cardiaque', delai_min: 9 })).corps;
     // Une préalerte vers un autre hôpital n'est pas envoyée à MB

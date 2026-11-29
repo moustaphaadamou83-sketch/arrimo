@@ -62,7 +62,8 @@ async function mouvements(pool, u, q = {}) {
     const arrivee = t.destination_id === id;
     const eta = t.date_depart && t.minutes_route ? new Date(new Date(t.date_depart).getTime() + t.minutes_route * 60000) : null;
     lignes.push({ cle: `transfert:${t.id}`, mouvement: arrivee ? 'arrivee' : 'depart', type: 'transfert', reference: t.numero, categorie: categorie({ type: 'transfert' }, u.langue), personne: t.patient_ref, origine: t.origine, destination: t.destination,
-      creneau: null, prevue: t.date_validation || t.date_demande, depart_reel: t.date_depart, eta, eta_source: eta ? 'itineraire' : null, arrivee_reelle: t.date_reception,
+      creneau: null, prevue: null, demande_le: t.date_demande, depart_reel: t.date_depart,   // §8 : aucune heure d'arrivée inventée (la date de demande n'est pas une arrivée prévue)
+      eta, eta_source: eta ? 'itineraire' : null, arrivee_reelle: t.date_reception,
       vehicule: null, priorite: t.urgent ? 'urgente' : 'non_urgente', statut: { demande: 'demande', validee: 'accepte', transport: 'en_route_depart', en_route: 'en_transport', recu: 'arrive', refuse: 'refuse' }[t.statut] || t.statut, statut_brut: t.statut,
       preparation: arrivee && t.lit_id ? { etat: t.date_chambre_prete ? 'prete' : 'a_verifier' } : null, ecran: 'transferts',
       fiche: { type: 'transfert', id: t.id }, actions: [],
@@ -96,7 +97,7 @@ async function mouvements(pool, u, q = {}) {
   const marges = await require('./marge-preparation').pourPrealertes(pool, id, prealertesOuvertes).catch(() => new Map());
   for (const l of lignes) if (l.prealerte_id && marges.has(l.prealerte_id)) l.marge_preparation = marges.get(l.prealerte_id);
   const sens = q.sens === 'arrivees' ? 'arrivee' : q.sens === 'departs' ? 'depart' : null;
-  const rang = (l) => new Date(l.arrivee_reelle || l.eta || l.prevue || 0).getTime();
+  const rang = (l) => new Date(l.arrivee_reelle || l.eta || l.prevue || l.demande_le || 0).getTime();
   const res = lignes.filter((l) => !sens || l.mouvement === sens).sort((a, b) => rang(a) - rang(b));
   // Retard : heure prévue (ou estimée) dépassée de 15 min sans arrivée/départ réel
   const now = Date.now();

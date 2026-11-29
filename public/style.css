@@ -1359,3 +1359,16 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .og-p.n-rouge { border-left-color: #DC2626; } .og-p.n-orange { border-left-color: #F59E0B; } .og-p.n-vert { border-left-color: #16A34A; } .og-p.n-bleu { border-left-color: #2563EB; }
 .og-type { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--texte-2-fond); }
 @media (max-width: 600px) { .og-p { grid-template-columns: 1fr; } }
+
+/* Préalertes de transport (§6) : bandeau visible pour tous les rôles de l'établissement, y compris l'entretien */
+.pa-transport { margin: var(--e2) 0; display: grid; gap: var(--e2); }
+.pa-t-liste { display: grid; gap: var(--e2); }
+.pa-t-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); background: var(--carte); border: 1px solid var(--bordure);
+  border-left: 6px solid var(--principal); border-radius: var(--rayon); padding: var(--e2) var(--e3); box-shadow: var(--ombre); }
+.pa-t-item.pa-t-fort { border-left-color: var(--attention); background: var(--attention-fond); }
+.pa-t-msg { flex: 1 1 280px; }
+.pa-t-actions { display: flex; gap: var(--e2); }
+.pa-t-details { background: var(--carte); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: var(--e2) var(--e3); }
+.pa-t-details summary { cursor: pointer; font-weight: 600; }
+.pa-t-approche, .pa-t-hist { margin: var(--e1) 0; padding-left: 1.2em; }
+.pa-t-ind { color: var(--attention-texte); }

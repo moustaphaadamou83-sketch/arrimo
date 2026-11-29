@@ -4,6 +4,7 @@
 (() => {
   const C = (k, v) => esc(t(`chsld.${k}`, v));
   const jour = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+  const jourLocalC = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const dateHeure = (iso) => (iso ? heure(iso) : '');
   const pastille = (cls, texte) => `<span class="ch-etat ch-${cls}">${esc(texte)}</span>`;
   const statutResident = (s) => pastille(s, t(`chsld.statut.${s}`));
@@ -70,7 +71,7 @@
     v.querySelectorAll('[data-rat-examiner]').forEach((b) => { b.onclick = async () => {
       const d = liste.find((x) => String(x.id) === b.dataset.ratExaminer); if (!d) return;
       const residents = (await api('GET', `/chsld/residents?etablissement_id=${ctx()}`)).filter((r) => !['sorti', 'transfere'].includes(r.statut));
-      const aujourd = new Date().toISOString().slice(0, 10);
+      const aujourd = jourLocalC(new Date());
       modale(R('titre'), `<p><b>${esc(d.proche_prenom)} ${esc(d.proche_nom)}</b> · ${esc(d.courriel)}${d.proche_telephone ? ` · ${esc(d.proche_telephone)}` : ''}<br><span class="note">${R('demande_pour')} : ${esc(d.resident_prenom)} ${esc(d.resident_nom)} · ${C(`relation.${d.lien}`)}</span></p>
         ${sel('rat-res', R('resident'), [['', R('choisir')], ...residents.map((r) => [r.id, `${r.reference} · ${r.prenom} ${r.nom}`])], d.code_resident_id || '')}
         <div class="champ"><label class="lbl" for="rat-contact">${R('contact')}</label><select id="rat-contact"><option value="">${R('nouveau_contact')}</option></select></div>
@@ -418,7 +419,7 @@
     const cases = (nom, valeurs, choisis, lib) => `<fieldset class="cases"><legend class="lbl">${lib}</legend>${valeurs.map(([val, l]) => `<label class="case"><input type="checkbox" data-${nom} value="${val}"${choisis.includes(val) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</fieldset>`;
     const choix = (id, lib, valeurs, choisi) => `<div class="champ"><label class="lbl" for="${id}">${lib}</label><select id="${id}"${dis}>${valeurs.map(([val, l]) => `<option value="${val}"${val === choisi ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
     const libres = places.filter((x) => x.etat !== 'indispo');
-    const auj = new Date().toISOString().slice(0, 10); const max = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    const auj = jourLocalC(new Date()); const max = jourLocalC(new Date(Date.now() + 90 * 86400000));
     v.insertAdjacentHTML('beforeend', `<div class="grille" id="ch-hebergement">
       <section class="panneau-c"><h3>${H('profil_titre')}</h3><p class="note">${H('profil_aide')}</p>${p.declare ? '' : `<p class="note"><b>${H('non_declare')}</b></p>`}
         <div class="ligne">${choix('hb-statut', H('statut'), ['public', 'conventionne', 'prive'].map((x) => [x, t(`chsld.hebergement.statut_${x}`)]), p.statut_ressource)}

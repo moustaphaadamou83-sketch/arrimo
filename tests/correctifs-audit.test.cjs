@@ -59,9 +59,12 @@ test('COR-001 : transmission par une personne, puis acceptation, affectation et 
   const t = (await pool.query('SELECT version FROM demandes_transport WHERE id = $1', [ids.t])).rows[0];
   const x = await appel('coord.h', 'POST', `/transports/${ids.t}/action`, { etablissement_id: ids.h, action: 'transmettre', version: t.version });
   assert.strictEqual(x.s, 200, JSON.stringify(x.d)); assert.strictEqual(x.d.statut, 'demandee');
-  assert.ok((await appel('para', 'GET', '/secours/transports')).d.some((y) => y.id === ids.t), 'transporteur : visible après transmission');
-  assert.ok((await appel('ccs', 'GET', '/secours/transports')).d.some((y) => y.id === ids.t), 'CCS : en lecture');
+  // Cahier de stabilisation (29 nov. 2026) : transmise automatiquement au CCS compétent ; l'équipage la reçoit après affectation
+  assert.ok(!(await appel('para', 'GET', '/secours/transports')).d.some((y) => y.id === ids.t), 'transporteur : rien avant l’affectation du CCS');
+  assert.deepStrictEqual((await appel('ccs', 'GET', '/secours/transports')).d.find((y) => y.id === ids.t).actions, ['affecter_ccs'], 'CCS : à affecter');
   const unite = (await pool.query("INSERT INTO unites_secours (organisation_id, numero) VALUES ($1, 'U-T1') RETURNING id", [ids.org])).rows[0].id;
+  const aff = await appel('ccs', 'POST', `/secours/transports/${ids.t}/action`, { action: 'affecter_ccs', unite_id: unite }); assert.strictEqual(aff.s, 200, JSON.stringify(aff.d));
+  assert.ok((await appel('para', 'GET', '/secours/transports')).d.some((y) => y.id === ids.t), 'transporteur : visible après affectation');
   const acc = await appel('para', 'POST', `/secours/transports/${ids.t}/action`, { action: 'accepter', unite_id: unite }); assert.strictEqual(acc.s, 200, JSON.stringify(acc.d));
   const c = (await appel('coord.c', 'GET', `/transports?etablissement_id=${ids.c}`)).d.find((y) => y.id === ids.t);
   assert.strictEqual(c.statut, 'acceptee', 'CHSLD : même statut');

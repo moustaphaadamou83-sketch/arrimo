@@ -492,7 +492,7 @@
   /** Mission active du véhicule (cahier Secours, 8 et 9) : une seule action principale, celle de l'étape ; le reste est dans Transports. */
   function missionActive(u) {
     const rang = { arrivee: 0, pris_en_charge: 1, en_route: 2, acceptee: 3, demandee: 4 };
-    return etat.transports.filter((d) => (d.unite_id === u.id || (d.statut === 'demandee' && d.unite_id == null)) && rang[d.statut] != null && !d.terminee_le
+    return etat.transports.filter((d) => (d.unite_id === u.id || (d.statut === 'demandee' && d.unite_id == null && !d.ccs_requis)) && rang[d.statut] != null && !d.terminee_le
       && (d.statut !== 'arrivee' || (d.actions || []).some((a) => a === 'remis' || a === 'terminer'))).sort((a, b) => rang[a.statut] - rang[b.statut]
       || new Date(a.plage_confirmee_debut || a.plage_debut || a.heure_souhaitee || 0) - new Date(b.plage_confirmee_debut || b.plage_debut || b.heure_souhaitee || 0))[0];
   }
@@ -614,16 +614,85 @@
           <select id="appel-unite-${i.id}">${libres.map((v) => `<option value="${v.id}">${esc(v.numero)}</option>`).join('')}</select>
           <button type="button" class="btn pri" data-affecter-appel="${i.id}">${esc(t('appels_demo_affecter'))}</button></div>` : ''}</article>`).join('') || `<p class="note">${esc(t('appels_demo_aucun'))}</p>`}</section>`;
   }
+  /**
+   * Tableau de dispatch du CCS (29 nov. 2026) : toutes les demandes (CHSLD → hôpital, hôpital → CHSLD, entre CHSLD, entre hôpitaux,
+   * domicile) arrivent ici ; filtres par sens et par état, regroupement (sens, établissement d'origine, heure), urgences et retards
+   * en tête, recommandations OG en un clic, affectation groupée confirmée par le répartiteur. Le CCS décide toujours.
+   */
+  const DSP = {
+    fr: { titre: 'Dispatch des transports', tous: 'Tous', sens: { hebergement_hopital: 'CHSLD → Hôpital', hopital_hebergement: 'Hôpital → CHSLD', interhebergement: 'Entre CHSLD', interhospitalier: 'Entre hôpitaux', domicile: 'Domicile' },
+      etats: { a_affecter: 'À affecter', attente: 'Attente de l’équipage', en_cours: 'En cours', retards: 'En retard', tout: 'Tout actif' },
+      grouper: 'Regrouper par', g: { sens: 'type de mouvement', origine: 'établissement d’origine', heure: 'heure souhaitée', aucun: 'aucun' },
+      og_tous: 'Recommandations OG pour les demandes à affecter ({n})', affecter_tous: 'Affecter les {n} recommandations OG', confirmer_tous: 'Confirmer : affecter {n} véhicules ?',
+      bilan: '{ok} affectée(s), {ko} refusée(s)', urgent: 'Urgent', retard: 'Retard', aucune: 'Aucune demande dans ce filtre.', vehicule: 'Véhicule', souhaite: 'souhaité {h}' },
+    en: { titre: 'Transport dispatch', tous: 'All', sens: { hebergement_hopital: 'Residence → Hospital', hopital_hebergement: 'Hospital → Residence', interhebergement: 'Between residences', interhospitalier: 'Between hospitals', domicile: 'Home' },
+      etats: { a_affecter: 'To assign', attente: 'Awaiting crew', en_cours: 'In progress', retards: 'Late', tout: 'All active' },
+      grouper: 'Group by', g: { sens: 'movement type', origine: 'origin facility', heure: 'requested time', aucun: 'none' },
+      og_tous: 'OG recommendations for requests to assign ({n})', affecter_tous: 'Assign the {n} OG recommendations', confirmer_tous: 'Confirm: assign {n} vehicles?',
+      bilan: '{ok} assigned, {ko} refused', urgent: 'Urgent', retard: 'Late', aucune: 'No request in this filter.', vehicule: 'Vehicle', souhaite: 'requested {h}' },
+  };
+  const dT = () => DSP[L === 'en' ? 'en' : 'fr'];
+  const debutDemande = (d) => new Date(d.plage_confirmee_debut || d.heure_souhaitee || d.plage_debut || d.cree_le).getTime();
+  const enRetard = (d) => ['demandee', 'acceptee'].includes(d.statut) && debutDemande(d) < Date.now() - 15 * 60000;
+  const ETATS_DSP = {
+    a_affecter: (d) => d.statut === 'demandee' && !d.unite_id,
+    attente: (d) => d.statut === 'demandee' && !!d.unite_id,
+    en_cours: (d) => ['acceptee', 'en_route', 'pris_en_charge'].includes(d.statut) || (d.statut === 'arrivee' && d.motif_transport && !d.terminee_le),
+    retards: enRetard,
+    tout: () => true,
+  };
   function demandesEtablissements() {
-    const vue = window.ArrimoVueTransferts;
-    // Même présentation que les transferts interhospitaliers (colonnes communes) ; les clos restent dans l'Historique
-    const actifs = etat.transports.filter((d) => !d.terminee_le && !['refusee', 'annulee'].includes(d.statut) && !(d.statut === 'arrivee' && !d.motif_transport));
-    return `<section class="carte-s"><h2>${t('demandes_etab')}</h2>${actifs.length ? vue.kanban(actifs, { colonne: vue.colonneTransport, maxClos: 0, carte: (d) => `
-      <div class="t"><b>${esc(d.numero)}</b>${d.unite ? `<span class="note">${esc(d.unite)}</span>` : ''}</div>
-      <div style="font-size:12px">${esc(d.origine || '')} → ${esc(d.destination || '')}</div>
-      <div class="note">${(d.plage_confirmee_debut || d.plage_debut) ? esc(heure(d.plage_confirmee_debut || d.plage_debut)) : ''}</div>
-      ${vue.preparation(d, { heure })}
-      <div class="actions">${window.ArrimoSillage?.bouton('demande_transport', d.id) || ''}</div>` }) : `<p class="note">${t('aucune')}</p>`}</section>`;
+    const D = dT(); const vue = window.ArrimoVueTransferts;
+    if (!etat.dispatch) { try { etat.dispatch = JSON.parse(lire('arrimo-ccs-dispatch') || 'null'); } catch { etat.dispatch = null; } }
+    const f = etat.dispatch = { sens: 'tous', etat: 'a_affecter', groupe: 'sens', ...(etat.dispatch || {}) };
+    const actifs = etat.transports.filter((d) => !d.terminee_le && !['refusee', 'annulee', 'a_valider'].includes(d.statut) && !(d.statut === 'arrivee' && !d.motif_transport));
+    const parSens = (d) => f.sens === 'tous' || d.sens === f.sens;
+    const filtrees = actifs.filter((d) => parSens(d) && ETATS_DSP[f.etat](d))
+      .sort((a, b) => (b.urgent - a.urgent) || (enRetard(b) - enRetard(a)) || (debutDemande(a) - debutDemande(b)));
+    const puce = (attr, val, lib, n, actif) => `<button type="button" class="btn" data-${attr}="${val}" aria-pressed="${actif}">${esc(lib)} · ${n}</button>`;
+    const chipsSens = [puce('dsp-sens', 'tous', D.tous, actifs.filter((d) => ETATS_DSP[f.etat](d)).length, f.sens === 'tous'),
+      ...Object.keys(D.sens).map((k) => puce('dsp-sens', k, D.sens[k], actifs.filter((d) => d.sens === k && ETATS_DSP[f.etat](d)).length, f.sens === k))].join('');
+    const chipsEtat = Object.keys(D.etats).map((k) => puce('dsp-etat', k, D.etats[k], actifs.filter((d) => parSens(d) && ETATS_DSP[k](d)).length, f.etat === k)).join('');
+    const cle = { sens: (d) => D.sens[d.sens] || d.sens, origine: (d) => d.origine || '—', heure: (d) => heure(new Date(Math.floor(debutDemande(d) / 3600000) * 3600000)), aucun: () => '' }[f.groupe] || (() => '');
+    const groupes = new Map(); for (const d of filtrees) { const k = cle(d); if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(d); }
+    const carte = (d) => `<div class="ligne-s"${d.urgent ? ' style="border-left:4px solid #DC2626;padding-left:8px"' : enRetard(d) ? ' style="border-left:4px solid #F59E0B;padding-left:8px"' : ''}><div>
+        <strong>${esc(d.numero)}</strong> · <b>${esc(D.sens[d.sens] || '')}</b> · ${esc(d.resident_ref)}${d.urgent ? ` · <span class="erreur">${esc(D.urgent)}</span>` : ''}${enRetard(d) ? ` · <span class="alerte">${esc(D.retard)}</span>` : ''}${d.suite_de_numero ? ` · <span class="note">${esc(L === 'en' ? `after ${d.suite_de_numero}` : `à la suite de ${d.suite_de_numero}`)}</span>` : ''}<br>
+        <span class="note">${esc(d.origine || '')} → ${esc(d.destination || '')}${d.heure_souhaitee ? ` · ${esc(D.souhaite.replace('{h}', heure(d.heure_souhaitee)))}` : ''}${(d.plage_confirmee_debut || d.plage_debut) ? ` · ${esc(d.plage_confirmee_debut ? t('tp_plage_conf', { d: heure(d.plage_confirmee_debut), f: heure(d.plage_confirmee_fin) }) : t('tp_plage', { d: heure(d.plage_debut), f: heure(d.plage_fin) }))}` : ''}</span><br>
+        <span class="note">${esc(t('trs.' + d.statut))}${d.unite ? ` · ${esc(D.vehicule)} ${esc(d.unite)}` : ''}${d.organisation ? ` · ${esc(d.organisation)}` : ''}</span></div>
+        <div>${affectationCcs(d)}<div class="actions">${window.ArrimoSillage?.bouton('demande_transport', d.id) || ''}</div></div></div>`;
+    const aAffecter = filtrees.filter(ETATS_DSP.a_affecter);
+    const prets = aAffecter.filter((d) => etat.recosCcs?.[d.id]?.recommandee);
+    const lot = prets.length ? `<button type="button" class="btn pri" data-dsp-lot="1"${etat.dspArme ? ' data-arme="1"' : ''}>${esc((etat.dspArme ? D.confirmer_tous : D.affecter_tous).replace('{n}', prets.length))}</button>` : '';
+    return `<section class="carte-s" id="dispatch-ccs"><h2>${esc(D.titre)}</h2>
+      <div class="actions" role="group" aria-label="${esc(D.titre)}">${chipsSens}</div>
+      <div class="actions" role="group">${chipsEtat}</div>
+      <div class="actions"><label for="dsp-groupe">${esc(D.grouper)}</label> <select id="dsp-groupe" data-dsp-groupe>${Object.keys(D.g).map((k) => `<option value="${k}"${k === f.groupe ? ' selected' : ''}>${esc(D.g[k])}</option>`).join('')}</select>
+        ${aAffecter.length ? `<button type="button" class="btn" data-dsp-og="1">${esc(D.og_tous.replace('{n}', aAffecter.length))}</button>` : ''}${lot}</div>
+      ${etat.dspBilan ? `<p class="note" role="status">${esc(etat.dspBilan)}</p>` : ''}
+      ${filtrees.length ? [...groupes.entries()].map(([k, l]) => `${k ? `<h3>${esc(k)} · ${l.length}</h3>` : ''}${l.map(carte).join('')}`).join('') : `<p class="note">${esc(D.aucune)}</p>`}
+      ${actifs.length ? `<details><summary>${esc(t('demandes_etab'))}</summary>${vue.kanban(actifs, { colonne: vue.colonneTransport, maxClos: 0, carte: (d) => `
+        <div class="t"><b>${esc(d.numero)}</b>${d.unite ? `<span class="note">${esc(d.unite)}</span>` : ''}</div>
+        <div style="font-size:12px">${esc(d.origine || '')} → ${esc(d.destination || '')}</div>` })}</details>` : ''}</section>`;
+  }
+  /** Cahier de stabilisation (29 nov. 2026) : OG recommande, le CCS décide (affecter, réaffecter, retirer), l'équipage exécute. */
+  function affectationCcs(d) {
+    const a = d.actions || []; if (!a.some((x) => /_ccs$/.test(x))) return '';
+    const fr = L !== 'en';
+    const reco = (etat.recosCcs || {})[d.id];
+    const action = a.includes('affecter_ccs') ? 'affecter_ccs' : 'reaffecter_ccs';
+    const lib = { affecter_ccs: fr ? 'Affecter un véhicule' : 'Assign a vehicle', reaffecter_ccs: fr ? 'Réaffecter' : 'Reassign', desaffecter_ccs: fr ? 'Retirer l’affectation' : 'Remove assignment' };
+    const raison = (r) => (r.startsWith('engage:') ? (fr ? `engagé ${r.slice(7)}` : `committed ${r.slice(7)}`) : { hors_service: fr ? 'hors service' : 'out of service', type_incompatible: fr ? 'type incompatible' : 'incompatible type' }[r] || r);
+    // Véhicule occupé par un seul transport qui finit avant cette demande : proposé « à la suite » (enchaînement)
+    const optSuite = (l) => `<option value="${l.unite_id}:suite">${esc(l.numero)} · ${esc(l.organisation)} · ${esc(fr ? `à la suite de ${l.a_la_suite_de}` : `after ${l.a_la_suite_de}`)}</option>`;
+    const opt = (l) => (!l.eligible && l.a_la_suite_de ? optSuite(l) : `<option value="${l.unite_id}"${l.eligible ? '' : ' disabled'}${l.unite_id === reco.recommandee ? ' selected' : ''}>${esc(l.numero)} · ${esc(l.organisation)} · ${l.eta_min == null ? (fr ? 'position inconnue' : 'position unknown') : `${l.distance_km} km · ~${l.eta_min} min`}${l.eligible ? '' : ` · ${esc(l.raisons.map(raison).join(', '))}`}${l.unite_id === reco.recommandee ? ' · OG' : ''}</option>`);
+    const motifs = ['refus_equipage', 'panne', 'incident', 'equipage_indisponible', 'erreur_affectation', 'autre'];
+    const libMotif = { refus_equipage: fr ? 'Refus de l’équipage' : 'Crew declined', panne: fr ? 'Panne' : 'Breakdown', incident: 'Incident', equipage_indisponible: fr ? 'Équipage indisponible' : 'Crew unavailable', erreur_affectation: fr ? 'Affectation incorrecte' : 'Wrong assignment', autre: fr ? 'Autre' : 'Other' };
+    return `<div class="actions" style="flex-wrap:wrap;gap:6px">${reco ? `<select id="ccs-unite-${d.id}" aria-label="${esc(lib[action])}">${reco.unites.filter((l) => !l.actuelle).map(opt).join('')}</select>
+      ${action === 'reaffecter_ccs' ? `<select id="ccs-motif-${d.id}" aria-label="${fr ? 'Motif' : 'Reason'}">${motifs.map((m) => `<option value="${m}">${esc(libMotif[m])}</option>`).join('')}</select>` : ''}
+      <button type="button" class="btn pri" data-ccs-affecter="${action}" data-id="${d.id}" data-version="${d.version}">${esc(lib[action])}</button>
+      <span class="note">${esc(fr ? 'OG recommande, le CCS décide.' : 'OG recommends, the centre decides.')}</span>`
+      : `<button type="button" class="btn" data-ccs-reco="${d.id}">${esc(lib[action])}</button>`}
+      ${a.includes('desaffecter_ccs') ? `<button type="button" class="btn" data-ccs-affecter="desaffecter_ccs" data-id="${d.id}" data-version="${d.version}">${esc(lib.desaffecter_ccs)}</button>` : ''}</div>`;
   }
   function bipMission() {
     if (window.ArrimoSon) return window.ArrimoSon.jouer('alerte');   // même réglage que le reste d'Arrimo (bouton de l'en-tête)
@@ -735,7 +804,7 @@
     const mission = ['en_route', 'sur_place', 'transport_hopital'].includes(v.etat) || Boolean(p);
     const min = p ? minutes(p.heure_prevue) : null;
     const lettre = dest ? ArrimoCarte.lettre(dest.nom) : null;
-    return { idVehicule: v.id, libFiche: t('flotte_fiche'), numero: v.numero, latitude: pos?.latitude, longitude: pos?.longitude, mission,
+    return { idVehicule: v.id, libFiche: t('flotte_fiche'), numero: v.numero, latitude: pos?.latitude, longitude: pos?.longitude, mission, etat: v.etat,
       etiquette: `${v.numero}${lettre && mission ? ` → ${lettre}${min != null && min > 0 ? ` · ${min} min` : ''}` : ` · ${v.etat ? t('ev.' + v.etat).toLowerCase() : t('non_declare')}`}`,
       details: [v.plaque, v.etat ? t('ev.' + v.etat) : t('non_declare'), dest ? t('vers', { dest: dest.nom }) : null, p ? `${t('arrivee_prevue')} : ${eta(p)}` : null, v.modifie_le ? t('maj', { heure: heure(v.modifie_le) }) : null],
       vers: p && dest ? { latitude: dest.latitude, longitude: dest.longitude } : null, minutes: min != null && min > 0 ? min : null };
@@ -803,7 +872,7 @@
         <button type="button" class="btn" data-tr="replanifier" data-id="${d.id}" data-version="${d.version}">${t('rm_replanifier')}</button></details>` : '';
       const selectUnite = choisirUnite && unites.length ? `<div><label for="tr-unite-${d.id}">${t('rm_vehicule')}</label>
         <select id="tr-unite-${d.id}">${unites.map((unite) => `<option value="${unite.id}"${unite.id === uniteParDefaut ? ' selected' : ''}>${esc(unite.numero)}</option>`).join('')}</select></div>` : '';
-      return `<div class="ligne-s"><div><strong>${esc(d.numero)}</strong> · ${esc(d.resident_ref)} · <b>${esc(t('trs.' + d.statut))}</b><br>
+      return `<div class="ligne-s"><div><strong>${esc(d.numero)}</strong>${d.sens ? ` · ${esc(dT().sens[d.sens] || '')}` : ''} · ${esc(d.resident_ref)} · <b>${esc(t('trs.' + d.statut))}</b>${d.suite_de_numero ? ` · <span class="note">${esc(L === 'en' ? `next mission, after ${d.suite_de_numero}` : `prochaine mission, après ${d.suite_de_numero}`)}</span>` : ''}<br>
         <span class="note">${esc(t('tr_de', { origine: `${d.origine}${d.origine_adresse ? `, ${d.origine_adresse}` : ''}` }))} ${esc(t('tr_vers', { dest: d.destination }))}${d.heure_souhaitee ? ` · ${esc(t('tr_heure', { heure: heure(d.heure_souhaitee) }))}` : ''}${d.unite ? ` · ${esc(d.unite)}` : ''}</span>
         ${d.motif_transport ? `<br><span class="note">${esc(t('tp_motif', { m: t('tp_m.' + d.motif_transport) }))} · ${esc(d.plage_confirmee_debut ? t('tp_plage_conf', { d: heure(d.plage_confirmee_debut), f: heure(d.plage_confirmee_fin) }) : t('tp_plage', { d: heure(d.plage_debut), f: heure(d.plage_fin) }))}${d.type_vehicule ? ` · ${esc(t('tp_v.' + d.type_vehicule))}` : ''}</span>` : ''}
         ${infos.length ? `<br><span class="note">${esc(infos.join(' · '))}</span>` : ''}
@@ -1077,6 +1146,56 @@
       catch (e) { etat.erreur = estReseau(e) ? t('hors_ligne') : e.message; }
       return charger();
     }
+    if (b.dataset.dspSens || b.dataset.dspEtat) {
+      etat.dispatch = { ...(etat.dispatch || {}), ...(b.dataset.dspSens ? { sens: b.dataset.dspSens } : { etat: b.dataset.dspEtat }) }; etat.dspArme = false;
+      ecrire('arrimo-ccs-dispatch', JSON.stringify(etat.dispatch)); rendre(); return;
+    }
+    if (b.dataset.dspOg) {
+      // OG calcule une proposition par demande à affecter ; un même véhicule n'est jamais proposé deux fois dans le lot
+      const ids = etat.transports.filter((d) => d.statut === 'demandee' && !d.unite_id && (etat.dispatch?.sens === 'tous' || d.sens === etat.dispatch?.sens)).map((d) => d.id);
+      b.disabled = true; etat.erreur = null;
+      try {
+        const r = await Promise.all(ids.map((id) => api('GET', `/secours/transports/${id}/recommandations`).catch(() => null)));
+        const pris = new Set(); etat.recosCcs = { ...(etat.recosCcs || {}) };
+        ids.forEach((id, i) => { const reco = r[i]; if (!reco) return;
+          const choix = reco.unites.find((l) => l.eligible && !l.actuelle && !pris.has(l.unite_id));
+          if (choix) pris.add(choix.unite_id);
+          etat.recosCcs[id] = { ...reco, recommandee: choix ? choix.unite_id : null }; });
+      } finally { if (b.isConnected) b.disabled = false; }
+      rendre(); return;
+    }
+    if (b.dataset.dspLot) {
+      // Deux appuis : la décision reste celle du répartiteur ; chaque affectation passe par les contrôles du serveur
+      if (!etat.dspArme) { etat.dspArme = true; rendre(); return; }
+      etat.dspArme = false; b.disabled = true;
+      const lot = Object.entries(etat.recosCcs || {}).filter(([id, r]) => r.recommandee && etat.transports.some((d) => String(d.id) === id && d.statut === 'demandee' && !d.unite_id));
+      let ok = 0; let ko = 0;
+      for (const [id, r] of lot) {
+        const d = etat.transports.find((x) => String(x.id) === id);
+        try { await api('POST', `/secours/transports/${id}/action`, { action: 'affecter_ccs', unite_id: r.recommandee, version: d.version }); ok += 1; } catch { ko += 1; }
+        delete etat.recosCcs[id];
+      }
+      etat.dspBilan = dT().bilan.replace('{ok}', ok).replace('{ko}', ko);
+      return charger();
+    }
+    if (b.dataset.ccsReco) {
+      etat.erreur = null;
+      try { etat.recosCcs = { ...(etat.recosCcs || {}), [b.dataset.ccsReco]: await api('GET', `/secours/transports/${b.dataset.ccsReco}/recommandations`) }; }
+      catch (e) { etat.erreur = estReseau(e) ? t('hors_ligne') : e.message; }
+      rendre(); return;
+    }
+    if (b.dataset.ccsAffecter) {
+      const id = b.dataset.id; const a = b.dataset.ccsAffecter;
+      const corps = { action: a, version: Number(b.dataset.version) };
+      if (a !== 'desaffecter_ccs') { const v = String(document.getElementById(`ccs-unite-${id}`)?.value || ''); corps.unite_id = Number(v.split(':')[0]) || null; if (v.endsWith(':suite')) corps.a_la_suite = true; }
+      if (a === 'reaffecter_ccs') corps.motif = document.getElementById(`ccs-motif-${id}`)?.value;
+      b.disabled = true; etat.erreur = null; etat.message = null;
+      // Un refus (véhicule engagé, version périmée) s'affiche aussitôt ; le bouton n'attend jamais indéfiniment
+      try { await api('POST', `/secours/transports/${id}/action`, corps); etat.message = t('fait'); if (etat.recosCcs) delete etat.recosCcs[id]; }
+      catch (e) { etat.erreur = estReseau(e) ? t('hors_ligne') : e.message; if (etat.recosCcs) delete etat.recosCcs[id]; }
+      finally { if (b.isConnected) b.disabled = false; }
+      return charger();
+    }
     if (b.dataset.flotteFiltre) { etat.flotteFiltre = b.dataset.flotteFiltre; rendre(); return; }
     if (b.dataset.trEtape) {
       const a = b.dataset.trEtape; const id = b.dataset.id; const corps = { action: a, version: Number(b.dataset.version) };
@@ -1239,6 +1358,9 @@
   });
   document.addEventListener('change', (ev) => {
     if (ev.target.id === 'unite') { ecrire('arrimo-secours-unite', ev.target.value); rendre(); }
+    if (ev.target.dataset.dspGroupe != null) { etat.dispatch = { ...(etat.dispatch || {}), groupe: ev.target.value }; ecrire('arrimo-ccs-dispatch', JSON.stringify(etat.dispatch)); rendre(); }
+    // Choix du répartiteur conservé entre deux actualisations automatiques de l'écran
+    const m = ev.target.id.match(/^ccs-unite-(\d+)$/); if (m && etat.recosCcs?.[m[1]]) etat.recosCcs[m[1]].recommandee = Number(ev.target.value);
     if (ev.target.id === 'depart-amb') { etat.departAmb = ev.target.value; ecrire('arrimo-amb-depart', ev.target.value); chargerClassees().then(rendre); }
     if (['mi-unite', 'mi-prio', 'mi-cat', 'mi-lieu'].includes(ev.target.id)) { etat.mission = { ...(etat.mission || {}), unite: document.getElementById('mi-unite')?.value, priorite: document.getElementById('mi-prio')?.value, categorie: document.getElementById('mi-cat')?.value, lieu: document.getElementById('mi-lieu')?.value }; }
     if (ev.target.id === 'depart') { etat.depart = ev.target.value; ecrire('arrimo-ccs-depart', etat.depart); chargerClassees().then(rendre); }

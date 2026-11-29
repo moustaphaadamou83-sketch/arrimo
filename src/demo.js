@@ -43,7 +43,8 @@ async function reinitialiser(pool) {
 // Colonnes d'horloge de la démo (le journal n'en fait pas partie : il est immuable)
 const HORLOGES = {
   lits: ['etat_depuis', 'sortie_prevue', 'nsa_depuis', 'nettoyage_debut'],
-  civieres: ['etat_depuis', 'arrivee_le'],
+  civieres: ['etat_depuis', 'arrivee_le', 'nettoyage_debut'],
+  nettoyage_interventions: ['debut_le', 'fin_le', 'controle_le'],
   demandes_admission: ['cree_le', 'assignee_le', 'terminee_le'],
   transferts: ['date_demande', 'date_validation', 'date_depart', 'date_reception', 'date_chambre_prete', 'arrivee_prevue'],
   notifications: ['date'],

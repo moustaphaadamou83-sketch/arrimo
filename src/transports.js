@@ -34,6 +34,112 @@ const entier = (v) => { const n = Number(v); return Number.isSafeInteger(n) && n
 const evenement = (c, d, type, u, detail = {}) => c.query('INSERT INTO demande_transport_evenements (demande_id, type, detail, utilisateur_id) VALUES ($1, $2, $3, $4)',
   [d.id, type, JSON.stringify(detail), u ? u.id : null]);
 
+/**
+ * Règle de synchronisation (29 nov. 2026) : chaque avis d'un transport part TOUJOURS aux deux établissements concernés
+ * (origine et destination), une seule fois chacun ; référence seulement, aucune donnée clinique.
+ */
+async function aviserLesDeux(c, d, code, vars) {
+  for (const etab of [...new Set([d.origine_id, d.destination_id].filter(Boolean))]) await require('./services').notifier(c, etab, null, code, vars);
+}
+
+/*
+ * Cahier de stabilisation (29 nov. 2026) : « OG recommande. Le CCS décide. L'ambulancier exécute. »
+ * Un CCS est compétent pour une entreprise ambulancière lorsqu'il est actif et couvre la même région (configuration).
+ * Avec un CCS compétent, une demande transmise attend l'affectation d'un véhicule par le CCS : l'équipage ne la voit pas avant,
+ * et seul le véhicule affecté peut l'accepter. Sans CCS compétent : alerte de coordination, parcours direct conservé.
+ */
+const SQL_CCS_COMPETENT = (org) => `EXISTS (SELECT 1 FROM organisations_secours ccs WHERE ccs.actif AND 'ccs' = ANY(ccs.profils) AND ccs.config_id = ${org}.config_id)`;
+async function ccsRequis(db, organisationId) {
+  return (await db.query(`SELECT ${SQL_CCS_COMPETENT('o')} AS requis FROM organisations_secours o WHERE o.id = $1`, [organisationId])).rows[0]?.requis === true;
+}
+/** Demande transmise : sans CCS compétent, l'établissement d'origine reçoit une alerte de coordination (jamais silencieux). */
+async function signalerTransmission(c, d, u) {
+  if (await ccsRequis(c, d.organisation_id)) return;
+  await evenement(c, d, 'sans_ccs', u, {});
+  await aviserLesDeux(c, d, 'transport_sans_ccs', { numero: d.numero });
+}
+// Une mission qui commence dans moins de 3 h est « immédiate » : le véhicule doit être réellement libre maintenant.
+const HORIZON_IMMEDIAT_MIN = 180;
+/** Engagement réel d'un véhicule incompatible avec la demande (préalerte, mission CCS, transport actif ou affecté, plage chevauchante). */
+async function engagementUnite(c, uniteId, demandeId, debut, fin, ignorer = null) {
+  const debutMs = debut ? new Date(debut).getTime() : Date.now();
+  if (debutMs - Date.now() < HORIZON_IMMEDIAT_MIN * 60000) {
+    const r = (await c.query(`SELECT numero FROM prealertes WHERE unite_id = $1 AND statut NOT IN ('cloturee', 'annulee', 'remplacee')
+      UNION ALL SELECT numero FROM missions_ccs WHERE unite_id = $1 AND statut IN ('proposee', 'acceptee', 'sur_place')
+      UNION ALL SELECT t.numero FROM demandes_transport t LEFT JOIN etats_vehicules ev ON ev.unite_id = t.unite_id
+        WHERE t.unite_id = $1 AND t.id <> $2 AND t.id IS DISTINCT FROM $4::int AND t.suite_de IS DISTINCT FROM $2 AND (t.statut IN ('en_route', 'pris_en_charge')
+          OR (t.statut = 'arrivee' AND t.motif_transport IS NOT NULL AND t.terminee_le IS NULL
+            AND ev.etat = 'a_l_hopital' AND ev.source = 'transport' AND ev.modifie_le = t.arrivee_le)
+          OR ((t.statut = 'acceptee' OR (t.statut = 'demandee' AND t.affectee_ccs_le IS NOT NULL))
+            AND COALESCE(t.plage_confirmee_debut, t.plage_debut, t.heure_souhaitee, now()) < now() + make_interval(mins => $3)))
+      LIMIT 1`, [uniteId, demandeId || 0, HORIZON_IMMEDIAT_MIN, ignorer])).rows[0];
+    if (r) return { ...r, type: 'immediat' };
+  }
+  if (!debut || !fin) return null;
+  return (await c.query(`SELECT t.numero FROM demandes_transport t
+    WHERE t.unite_id = $1 AND t.id <> $2 AND t.id IS DISTINCT FROM $5::int AND t.suite_de IS DISTINCT FROM $2 AND (t.statut IN ('acceptee', 'en_route', 'pris_en_charge') OR (t.statut = 'demandee' AND t.affectee_ccs_le IS NOT NULL))
+      AND COALESCE(t.plage_confirmee_debut, t.plage_debut) < $4::timestamptz
+      AND COALESCE(t.plage_confirmee_fin, t.plage_fin) > $3::timestamptz
+    LIMIT 1`, [uniteId, demandeId || 0, debut, fin, ignorer])).rows.map((r) => ({ ...r, type: 'plage' }))[0] || null;
+}
+/**
+ * Sens du mouvement pour le dispatch (vu de la même façon par le CCS, l'ambulance et les établissements) :
+ * hebergement_hopital (CHSLD → hôpital), hopital_hebergement (hôpital → CHSLD), interhebergement (entre CHSLD),
+ * interhospitalier (entre hôpitaux), domicile (adresse libre).
+ */
+const SENS = ['hebergement_hopital', 'hopital_hebergement', 'interhebergement', 'interhospitalier', 'domicile'];
+function sens(d) {
+  if (!d.destination_id) return 'domicile';
+  const hop = (t) => (t || 'hopital') === 'hopital';
+  const o = hop(d.origine_type); const x = hop(d.destination_type);
+  if (o && x) return 'interhospitalier';
+  if (!o && !x) return 'interhebergement';
+  return o ? 'hopital_hebergement' : 'hebergement_hopital';
+}
+/**
+ * Transfert interhospitalier : « Transport organisé » par l'hôpital d'origine crée la mission du CCS (une seule, préremplie :
+ * référence, lieux, urgence). Le départ et la réception restent confirmés par les hôpitaux. Sans transporteur connecté : rien n'est
+ * créé, l'étape le dit ; sans CCS compétent, l'alerte de coordination habituelle est envoyée.
+ */
+async function creerDepuisTransfert(c, t, u) {
+  const existe = (await c.query(`SELECT id, numero FROM demandes_transport WHERE transfert_id = $1 AND statut = ANY($2)`, [t.id, ['a_valider', ...OUVERTES]])).rows[0];
+  if (existe) return { statut: 'existant', ...existe };
+  const orgs = await organisationsRegion(c, t.origine_id);
+  if (!orgs.length) return { statut: 'aucun_transporteur' };
+  const maintenant = new Date();
+  const d = (await c.query(`INSERT INTO demandes_transport (numero, organisation_id, origine_id, destination_id, resident_ref, heure_souhaitee, infos, motif_transport, type_vehicule,
+      plage_debut, plage_fin, statut, transfert_id, cree_par) VALUES ($1, $2, $3, $4, $5, $6, '{}', 'transfert_stable', 'ambulance', $6, $7, 'demandee', $8, $9) RETURNING *`,
+  [await numero(c), orgs[0].id, t.origine_id, t.destination_id, t.patient_ref, maintenant, new Date(maintenant.getTime() + (t.urgent ? 60 : 180) * 60000), t.id, u.id || null])).rows[0];
+  if (t.urgent) await c.query('INSERT INTO demande_transport_preferences (demande_id, categorie) VALUES ($1, $2)', [d.id, 'autre']).catch(() => {});
+  await evenement(c, d, 'demandee', u, { transfert: t.numero, urgent: !!t.urgent });
+  await require('./horloge').marquer(c, { objet: 'demande_transport', objetId: d.id, etape: 'demande', source: 'clic', auteurId: u.id || null });
+  await emettre(c, d, 'transport.demandee');
+  await aviserLesDeux(c, d, 'transport_transmis', { numero: d.numero, ref: d.resident_ref });
+  await signalerTransmission(c, d, u);
+  require('./flux').signaler();
+  return { statut: 'cree', id: d.id, numero: d.numero };
+}
+/**
+ * Enchaînement (« à la suite ») : un véhicule occupé par UN transport reçoit la mission suivante si elle commence après la fin prévue
+ * de la mission en cours. Une seule mission en attente par véhicule ; jamais derrière une préalerte ou une mission urgente du CCS.
+ */
+async function missionPrecedente(c, d, uniteId) {
+  if (!uniteId) throw new ErreurHttp(404, 'unite_introuvable');
+  const urgentes = (await c.query(`SELECT numero FROM prealertes WHERE unite_id = $1 AND statut NOT IN ('cloturee', 'annulee', 'remplacee')
+    UNION ALL SELECT numero FROM missions_ccs WHERE unite_id = $1 AND statut IN ('proposee', 'acceptee', 'sur_place') LIMIT 1`, [uniteId])).rows[0];
+  if (urgentes) throw new ErreurHttp(409, 'vehicule_deja_engage', { unite: (await c.query('SELECT numero FROM unites_secours WHERE id = $1', [uniteId])).rows[0]?.numero || '', mission: urgentes.numero });
+  const p = (await c.query(`SELECT id, numero, COALESCE(plage_confirmee_fin, plage_fin, heure_souhaitee + interval '90 minutes', now() + interval '90 minutes') AS fin
+    FROM demandes_transport WHERE unite_id = $1 AND id <> $2 AND (statut IN ('acceptee', 'en_route', 'pris_en_charge')
+      OR (statut = 'arrivee' AND terminee_le IS NULL AND motif_transport IS NOT NULL) OR (statut = 'demandee' AND affectee_ccs_le IS NOT NULL))
+    ORDER BY id`, [uniteId, d.id])).rows;
+  if (!p.length) return null;   // véhicule libre : affectation ordinaire
+  if (p.length > 1) throw new ErreurHttp(409, 'enchainement_impossible', { mission: p.map((x) => x.numero).join(', ') });
+  const debut = d.plage_confirmee_debut || d.plage_debut || d.heure_souhaitee;
+  if (!debut || new Date(debut) < new Date(p[0].fin)) throw new ErreurHttp(409, 'enchainement_trop_tot', { mission: p[0].numero });
+  return p[0];
+}
+const MOTIFS_REAFFECTATION = ['refus_equipage', 'panne', 'incident', 'equipage_indisponible', 'erreur_affectation', 'autre'];
+
 /** Entreprises ambulancières de la région d'un établissement (un CHSLD utilise le profil dérivé « <profil>-CHSLD »). */
 async function organisationsRegion(db, etabId) {
   return (await db.query(`SELECT o.id, o.nom FROM organisations_secours o JOIN config_pays c ON c.id = o.config_id
@@ -88,7 +194,8 @@ const numero = async (c) => `DT-${String((await c.query("SELECT nextval('transpo
 /** L'établissement d'origine de la coordination demande le transport (avant le départ confirmé). */
 async function demander(pool, u, coordinationId, b) {
   const co0 = (await pool.query('SELECT * FROM coordinations WHERE id = $1', [entier(coordinationId)])).rows[0];
-  if (!co0 || !['hospitalisation', 'retour'].includes(co0.type)) throw new ErreurHttp(404, 'coordination_introuvable');
+  // Tous les mouvements coordonnés passent par le transporteur et le CCS : CHSLD → hôpital, retour, entre CHSLD, vers un autre hôpital
+  if (!co0 || !['hospitalisation', 'retour', 'transfert_chsld', 'transfert_hopital'].includes(co0.type)) throw new ErreurHttp(404, 'coordination_introuvable');
   exigerEtablissement(u, co0.origine_id);
   if (!ROLES_ETAB.includes(u.role)) throw new ErreurHttp(403, 'role_insuffisant');
   // Module « Liaison Établissements » activé pour cet établissement (depuis SH)
@@ -131,8 +238,9 @@ async function demander(pool, u, coordinationId, b) {
     await evenement(c, d, 'demandee', u, { organisation: org.nom, ...(categorie ? { categorie } : {}), ...(prefere ? { hopital_prefere: prefere } : {}) });
     await journaliser(c, { etablissementId: co.origine_id, utilisateurId: u.id, action: 'Transport demandé', detail: `${d.numero} · ${co.numero} · ${org.nom}` });
     // L'établissement de destination est averti qu'un transport est demandé pour cette coordination
-    await require('./services').notifier(c, co.destination_id, null, 'transport_demande', { numero: d.numero, coordination: co.numero, ref: co.resident_ref, org: org.nom });
+    await aviserLesDeux(c, d, 'transport_demande', { numero: d.numero, coordination: co.numero, ref: co.resident_ref, org: org.nom });
     await emettre(c, d, 'transport.demandee');
+    await signalerTransmission(c, d, u);
     require('./flux').signaler();
     return d;
   });
@@ -157,7 +265,7 @@ function dureesPlanifiees(d) {
   };
 }
 
-const CHAMPS = `d.*, COALESCE(h_depart.heure, ${DEPART_NSA_SQL}) AS depart_reel, h_demande.heure AS demande_transmise_le, o.nom AS organisation, un.numero AS unite, un.plaque, eo.nom AS origine, eo.adresse AS origine_adresse, eo.ville AS origine_ville,
+const CHAMPS = `d.*, COALESCE(h_depart.heure, ${DEPART_NSA_SQL}) AS depart_reel, h_demande.heure AS demande_transmise_le, o.nom AS organisation, un.numero AS unite, un.plaque, eo.nom AS origine, eo.type_etablissement AS origine_type, (SELECT s.numero FROM demandes_transport s WHERE s.id = d.suite_de) AS suite_de_numero, eo.adresse AS origine_adresse, eo.ville AS origine_ville,
   COALESCE(ed.nom, d.destination_libelle) AS destination, ed.ville AS destination_ville, ed.type_etablissement AS destination_type, l.code AS lit_code, co.numero AS coordination, co.type AS coordination_type, co.statut AS coordination_statut,
   pref.categorie AS categorie_urgence, pref.hopital_prefere_id, hp.nom AS hopital_prefere, ev.etat AS etat_vehicule, ev.modifie_le AS etat_vehicule_le,
   (SELECT json_build_object('numero', p.numero, 'statut', p.statut, 'destination_id', p.destination_id, 'destination', e2.nom, 'heure_prevue', p.heure_prevue,
@@ -221,6 +329,8 @@ async function planifier(pool, u, b) {
     if (r.statut === 'a_valider') return r;
     await require('./horloge').marquer(c, { objet: 'demande_transport', objetId: r.id, etape: 'demande', source: 'clic', auteurId: u.id });
     await emettre(c, r, 'transport.demandee');
+    await aviserLesDeux(c, r, 'transport_transmis', { numero: r.numero, ref: r.resident_ref });
+    await signalerTransmission(c, r, u);
     await journaliser(c, { etablissementId: origine, utilisateurId: u.id, action: 'Transport réservé', detail: `${r.numero} · ${r.motif_transport}` });
     return r;
   }).catch((e) => {
@@ -252,9 +362,11 @@ async function liste(pool, u, q = {}, ficheId = null) {
   const droitsBrouillon = cote === 'etablissement' ? `(NOT ${BROUILLON_PRIVE_SQL} OR d.origine_id = $1)` : `NOT ${BROUILLON_PRIVE_SQL}`;
   const historique = q.historique === '1';
   const parametres = [...args, ['a_valider', ...OUVERTES], ficheId, historique];
-  const droitsVehicule = accesVehicules.concerne(u)
-    ? ` AND ${accesVehicules.condition('o', 'd.unite_id', parametres.push(u.id))}` : '';
-  const rows = (await pool.query(`SELECT ${CHAMPS}, COALESCE(${attendCloture}, false) AS attend_cloture, ${ARCHIVE_SQL} AS archivee,
+  const droitsVehicule = (accesVehicules.concerne(u)
+    ? ` AND ${accesVehicules.condition('o', 'd.unite_id', parametres.push(u.id))}` : '')
+    // L'équipage ne reçoit que les missions affectées par le CCS compétent (cahier de stabilisation, §2)
+    + (cote === 'ambulance' ? ` AND NOT (d.statut = 'demandee' AND d.unite_id IS NULL AND ${SQL_CCS_COMPETENT('o')})` : '');
+  const rows = (await pool.query(`SELECT ${CHAMPS}, COALESCE(${attendCloture}, false) AS attend_cloture, ${ARCHIVE_SQL} AS archivee, ${SQL_CCS_COMPETENT('o')} AS ccs_requis,
       EXISTS (SELECT 1 FROM demande_transport_evenements ev WHERE ev.demande_id = d.id AND ev.type = 'retirer_brouillon') AS brouillon_retire
     ${FROM} WHERE ${filtre} AND ${droitsBrouillon}${droitsVehicule}
       AND ($3::int IS NULL OR d.id = $3)
@@ -265,7 +377,7 @@ async function liste(pool, u, q = {}, ficheId = null) {
     .filter((d) => !d.brouillon_retire || ficheId != null);
   // L'état du véhicule n'est montré que pendant ce transport (ou la préalerte qui le prolonge) : jamais une autre mission
   const enCours = (d) => OUVERTES.includes(d.statut) || d.attend_cloture || (d.prealerte && pa.OUVERTES.includes(d.prealerte.statut));
-  return rows.map((d) => ({ ...d, ...(enCours(d) ? {} : { etat_vehicule: null, etat_vehicule_le: null }),
+  return rows.map((d) => ({ ...d, sens: sens(d), urgent: !!d.categorie_urgence, ...(enCours(d) ? {} : { etat_vehicule: null, etat_vehicule_le: null }),
     ...(d.motif_transport ? { durees_planifiees: dureesPlanifiees(d) } : {}), actions: actions(d, u, cote, q.etablissement_id) }));
 }
 /**
@@ -292,11 +404,16 @@ function actions(d, u, cote, etabId) {
   if (d.statut === 'a_valider') return cote === 'etablissement' && Number(etabId) === d.origine_id ? ['transmettre', 'annuler'] : [];
   if (d.archivee || d.brouillon_retire) return [];
   if (cote === 'etablissement' && Number(etabId) === d.origine_id && transportClos(d)) return ['archiver'];
+  if (cote === 'ccs') {
+    if (d.statut === 'demandee') return d.unite_id ? ['reaffecter_ccs', 'desaffecter_ccs'] : ['affecter_ccs'];
+    return ['acceptee', 'en_route'].includes(d.statut) && d.unite_id ? ['reaffecter_ccs'] : [];
+  }
   if (!OUVERTES.includes(d.statut) && !(cote === 'ambulance' && d.statut === 'arrivee')) return [];
   if (cote === 'ambulance') {
     if (d.statut === 'arrivee') return [...(!d.remis_le ? ['remis'] : []), ...(d.remis_le && !d.terminee_le ? ['terminer'] : []), ...(!d.terminee_le ? ['incident'] : [])];
+    if (d.statut === 'demandee' && d.ccs_requis && !d.unite_id) return [];
     const base = d.statut === 'demandee' ? ['accepter', 'refuser'] : d.statut === 'acceptee' ? ['en_route', 'incident'] : d.statut === 'en_route' ? [...(!d.sur_place_le ? ['sur_place'] : []), 'pris_en_charge', 'incident'] : ['arrivee', 'incident'];
-    if (d.statut === 'acceptee' && d.motif_transport && u.role === 'superviseur_secours') base.push('affecter', 'replanifier');
+    if (d.statut === 'acceptee' && d.motif_transport && u.role === 'superviseur_secours') base.push(...(d.ccs_requis ? [] : ['affecter']), 'replanifier');
     if (d.statut === 'pris_en_charge' && d.motif_transport && !d.depart_reel) base.unshift('partir_destination');
     return ['en_route', 'pris_en_charge'].includes(d.statut) && d.destination_id && d.destination_type && d.destination_type !== 'hopital' ? [...base, 'prealerter'] : base;
   }
@@ -314,24 +431,23 @@ const MOTIFS_PREPARATION = ['soins_en_cours', 'documents', 'personnel', 'examen'
 /** Minutes restantes avant l'arrivée estimée transmise par l'équipage (préalerte) ; null si inconnue, jamais inventée. */
 const etaRestante = (d) => (d.prealerte_eta_min != null && d.prealerte_eta_le
   ? Math.round(d.prealerte_eta_min - (Date.now() - new Date(d.prealerte_eta_le).getTime()) / 60000) : null);
-const ACTIONS_JOURNAL = { etat_patient: 'Préparation du patient mise à jour', accueil_pret: 'Accueil prêt pour la réception', transmettre: 'Transport transmis au transporteur', accepter: 'Transport accepté', refuser: 'Transport refusé', en_route: 'Ambulance en route', pris_en_charge: 'Résident pris en charge', arrivee: 'Transport arrivé', annuler: 'Transport annulé' };
-/** Sérialise les affectations d'un même véhicule et vérifie la plage avant de l'enregistrer. */
-async function verifierAffectation(c, d, uniteId, debut, fin, { depart = false } = {}) {
-  const unite = (await c.query(`SELECT id, numero, type_vehicule FROM unites_secours
-    WHERE id = $1 AND organisation_id = $2 AND actif FOR NO KEY UPDATE`, [entier(uniteId), d.organisation_id])).rows[0];
+const ACTIONS_JOURNAL = { affecter_ccs: 'Transport affecté par le CCS', reaffecter_ccs: 'Transport réaffecté par le CCS', desaffecter_ccs: 'Affectation retirée par le CCS', etat_patient: 'Préparation du patient mise à jour', accueil_pret: 'Accueil prêt pour la réception', transmettre: 'Transport transmis au transporteur', accepter: 'Transport accepté', refuser: 'Transport refusé', en_route: 'Ambulance en route', pris_en_charge: 'Résident pris en charge', arrivee: 'Transport arrivé', annuler: 'Transport annulé' };
+/**
+ * Sérialise les affectations d'un même véhicule (verrou de l'unité : deux actions simultanées ne peuvent pas l'engager deux fois)
+ * et refuse, côté serveur, tout véhicule hors service, incompatible ou déjà engagé (préalerte, mission, plage chevauchante).
+ */
+async function verifierAffectation(c, d, uniteId, debut, fin, { depart = false, organisations = null, ignorer = null } = {}) {
+  const unite = (await c.query(`SELECT id, numero, type_vehicule, organisation_id FROM unites_secours
+    WHERE id = $1 AND organisation_id = ANY($2::int[]) AND actif FOR NO KEY UPDATE`, [entier(uniteId), organisations || [d.organisation_id]])).rows[0];
   if (!unite) throw new ErreurHttp(404, 'unite_introuvable');
-  if (!d.motif_transport) return unite;
-  if (d.type_vehicule && d.type_vehicule !== unite.type_vehicule) throw new ErreurHttp(409, 'transport_vehicule_incompatible');
+  if (d.motif_transport && d.type_vehicule && d.type_vehicule !== unite.type_vehicule) throw new ErreurHttp(409, 'transport_vehicule_incompatible');
   if ((await c.query("SELECT 1 FROM etats_vehicules WHERE unite_id = $1 AND etat = 'hors_service'", [unite.id])).rowCount) {
     throw new ErreurHttp(409, 'transport_vehicule_incompatible');
   }
   if (depart && await require('./vehicules').missionActive(c, unite.id)) throw new ErreurHttp(409, 'transport_vehicule_reserve');
-  const conflit = await c.query(`SELECT 1 FROM demandes_transport t
-    WHERE t.unite_id = $1 AND t.id <> $2 AND t.statut IN ('acceptee', 'en_route', 'pris_en_charge')
-      AND COALESCE(t.plage_confirmee_debut, t.plage_debut) < $4::timestamptz
-      AND COALESCE(t.plage_confirmee_fin, t.plage_fin) > $3::timestamptz
-    LIMIT 1`, [unite.id, d.id, debut || null, fin || null]);
-  if (conflit.rowCount) throw new ErreurHttp(409, 'transport_vehicule_reserve');
+  const conflit = await engagementUnite(c, unite.id, d.id, debut, fin, ignorer);
+  if (conflit?.type === 'plage') throw new ErreurHttp(409, 'transport_vehicule_reserve', { unite: unite.numero, mission: conflit.numero });
+  if (conflit) throw new ErreurHttp(409, 'vehicule_deja_engage', { unite: unite.numero, mission: conflit.numero });
   return unite;
 }
 
@@ -347,7 +463,13 @@ async function agir(pool, u, id, b) {
     cote = 'ambulance';
   } else if (ROLES_ETAB.includes(u.role) && Number(b.etablissement_id) === d0.origine_id) { exigerEtablissement(u, d0.origine_id); cote = 'etablissement'; }
   else if (ROLES_ETAB.includes(u.role) && ['accuser_prealerte', 'accueil_pret'].includes(b.action) && !d0.brouillon_prive && Number(b.etablissement_id) === d0.destination_id) { exigerEtablissement(u, d0.destination_id); cote = 'destination'; }
-  else throw new ErreurHttp(403, 'role_insuffisant');
+  else if (pa.ROLES_CCS.includes(u.role)) {
+    // CCS compétent : même région que l'entreprise ambulancière de la demande
+    const ok = !d0.brouillon_prive && (await pool.query(`SELECT 1 FROM utilisateur_organisations uo JOIN organisations_secours c ON c.id = uo.organisation_id
+      JOIN organisations_secours a ON a.id = $2 WHERE uo.utilisateur_id = $1 AND c.actif AND 'ccs' = ANY(c.profils) AND c.config_id = a.config_id`, [u.id, d0.organisation_id])).rowCount;
+    if (!ok) throw new ErreurHttp(404, 'transport_introuvable');
+    cote = 'ccs';
+  } else throw new ErreurHttp(403, 'role_insuffisant');
   const a = String(b.action || '');
   return transaction(pool, async (c) => {
     const d = (await c.query('SELECT * FROM demandes_transport WHERE id = $1 FOR UPDATE', [d0.id])).rows[0];
@@ -381,6 +503,7 @@ async function agir(pool, u, id, b) {
     const maj = async (sql, vals = []) => (await c.query(`UPDATE demandes_transport SET ${sql}, version = version + 1, modifie_le = now() WHERE id = $1 RETURNING *`, [d.id, ...vals])).rows[0];
     const attendu = { accepter: 'demandee', refuser: 'demandee', en_route: 'acceptee', pris_en_charge: 'en_route', arrivee: 'pris_en_charge' };
     let n; let detail = {};
+    if (cote === 'ccs') return affecterParCcs(c, d, u, a, b, maj);
     if (cote === 'destination' && a === 'accueil_pret') {
       // Accueil prêt pour la réception (T−5) : confirmé par la destination, avec l'arrivée estimée du moment
       if (d.accueil_pret_le) return { ...d, deja: true };
@@ -480,14 +603,14 @@ async function agir(pool, u, id, b) {
       } else {
         const motif = String(b.motif || '').trim(); if (motif.length < 3 || motif.length > 300) throw new ErreurHttp(400, 'parametre_invalide', { nom: 'motif' });
         n = await maj('incident_le = now(), incident_motif = $2', [motif]);
-        for (const e of [d.origine_id, d.destination_id].filter(Boolean)) await require('./services').notifier(c, e, null, 'transport_incident', { numero: d.numero });
+        await aviserLesDeux(c, d, 'transport_incident', { numero: d.numero });
       }
       await evenement(c, n, a, u, a === 'incident' ? { motif: n.incident_motif } : {});
       await emettre(c, n, `transport.${a}`);
       // Synchronisation (26 nov. 2026) : l'arrivée au point de départ, la remise et la libération sont annoncées aux établissements concernés
       const varsEtape = { numero: n.numero, ref: n.resident_ref };
-      if (a === 'sur_place') await require('./services').notifier(c, n.origine_id, null, 'transport_sur_place', varsEtape);
-      if (a === 'remis' || a === 'terminer') await require('./services').notifier(c, n.origine_id, null, `transport_${a}`, varsEtape);
+      if (['sur_place', 'remis', 'terminer'].includes(a)) await aviserLesDeux(c, n, `transport_${a}`, varsEtape);
+      if (a === 'sur_place') await require('./prealertes-transport').emettre(c, n, 'arrivee', { cible: 'origine' });   // §6 : arrivée effective signalée
       return n;
     }
     if (cote === 'ambulance') {
@@ -497,15 +620,37 @@ async function agir(pool, u, id, b) {
         // Transport planifié (20 nov. 2026) : plage confirmée par le transporteur (la plage demandée par défaut)
         const pd = b.plage_confirmee_debut ? new Date(b.plage_confirmee_debut) : d.plage_debut; const pf = b.plage_confirmee_fin ? new Date(b.plage_confirmee_fin) : d.plage_fin;
         if ((pd && Number.isNaN(new Date(pd).getTime())) || (pf && Number.isNaN(new Date(pf).getTime())) || (pd && pf && new Date(pf) <= new Date(pd))) throw new ErreurHttp(400, 'plage_invalide');
-        const un = b.unite_id == null && !d.coordination_id ? null : await verifierAffectation(c, d, b.unite_id, pd, pf);
+        // Avec un CCS compétent : seul le véhicule affecté par le CCS accepte (jamais un autre véhicule de l'entreprise)
+        let uniteChoisie = b.unite_id;
+        if (await ccsRequis(c, d.organisation_id)) {
+          if (!d.unite_id) throw new ErreurHttp(409, 'affectation_ccs_requise');
+          if (b.unite_id != null && entier(b.unite_id) !== d.unite_id) {
+            throw new ErreurHttp(409, 'affectation_ccs_unite', { unite: (await c.query('SELECT numero FROM unites_secours WHERE id = $1', [d.unite_id])).rows[0]?.numero || '' });
+          }
+          uniteChoisie = d.unite_id;
+        }
+        const un = uniteChoisie == null && !d.coordination_id ? null : await verifierAffectation(c, d, uniteChoisie, pd, pf, { ignorer: d.suite_de || null });
         n = await maj("statut = 'acceptee', unite_id = COALESCE($2, unite_id), acceptee_le = now(), plage_confirmee_debut = $3, plage_confirmee_fin = $4", [un?.id || null, pd || null, pf || null]);
         detail = { unite: un?.numero || null, plage_debut: pd, plage_fin: pf };
         // Lit « à libérer » : congé en attente de transport, à l'heure confirmée (mêmes règles que l'écran Lits)
         if (n.lit_id) await require('./terrain').majConge(pool, { id: u.id || null }, n.lit_id, 'attente_transport', pd || undefined, c);
       } else if (a === 'refuser') {
         const motif = MOTIFS.includes(b.motif) ? b.motif : 'autre';
-        n = await maj("statut = 'refusee', motif_refus = $2", [motif]); detail = { motif };
+        if (d.unite_id && d.affectee_ccs_le && await ccsRequis(c, d.organisation_id)) {
+          // Refus d'un équipage affecté par le CCS : la demande revient au CCS pour réaffectation (le transfert n'est jamais perdu)
+          const avant = (await c.query('SELECT numero FROM unites_secours WHERE id = $1', [d.unite_id])).rows[0]?.numero || null;
+          n = await maj('unite_id = NULL, affectee_ccs_le = NULL, affectee_ccs_par = NULL, motif_refus = $2', [motif]);
+          detail = { motif, unite_avant: avant, retour_ccs: true };
+          await aviserLesDeux(c, n, 'transport_refuse_equipage', { numero: n.numero });
+        } else {
+          n = await maj("statut = 'refusee', motif_refus = $2", [motif]); detail = { motif };
+        }
       } else {
+        if (a === 'en_route' && d.suite_de) {
+          const p = (await c.query(`SELECT numero FROM demandes_transport WHERE id = $1 AND unite_id = $2 AND (statut IN ('acceptee', 'en_route', 'pris_en_charge')
+            OR (statut = 'arrivee' AND terminee_le IS NULL AND motif_transport IS NOT NULL))`, [d.suite_de, d.unite_id])).rows[0];
+          if (p) throw new ErreurHttp(409, 'mission_precedente_en_cours', { mission: p.numero });
+        }
         if (a === 'en_route' && (d.motif_transport || !d.unite_id)) {
           const un = await verifierAffectation(c, d, d.unite_id || b.unite_id,
             d.plage_confirmee_debut || d.plage_debut, d.plage_confirmee_fin || d.plage_fin, { depart: true });
@@ -556,8 +701,12 @@ async function agir(pool, u, id, b) {
         }
         const orgId = b.organisation_id ? entier(b.organisation_id) : d.organisation_id;
         if (!(await organisationsRegion(c, d.origine_id)).some((o) => o.id === orgId)) throw new ErreurHttp(404, 'organisation_introuvable');
-        n = await maj("statut = 'demandee', plage_debut = $2, plage_fin = $3, heure_souhaitee = $2, type_vehicule = $4, organisation_id = $5", [pd, pf, veh, orgId]);
+        // L'heure souhaitée (ex. départ à 15 h) est conservée si elle reste dans la plage ; jamais remplacée par le début de plage (14 h 30)
+        n = await maj(`statut = 'demandee', plage_debut = $2, plage_fin = $3, type_vehicule = $4, organisation_id = $5,
+          heure_souhaitee = CASE WHEN heure_souhaitee BETWEEN $2::timestamptz AND $3::timestamptz THEN heure_souhaitee ELSE $2::timestamptz END`, [pd, pf, veh, orgId]);
         await require('./horloge').marquer(c, { objet: 'demande_transport', objetId: n.id, etape: 'demande', source: 'clic', auteurId: u.id });
+        await aviserLesDeux(c, n, 'transport_transmis', { numero: n.numero, ref: n.resident_ref });
+        await signalerTransmission(c, n, u);
         detail = { transmis: true };
       } else {
         if (a !== 'annuler') throw new ErreurHttp(400, 'action_inconnue');
@@ -577,7 +726,7 @@ async function agir(pool, u, id, b) {
       if (dh && a === 'arrivee') await c.query('INSERT INTO demande_hebergement_etapes (demande_id, statut, detail, par) VALUES ($1, $2, $3, NULL)', [dh.id, dh.statut, `Arrivée signalée par le transport ${n.numero} : admission à confirmer par la ressource`]);
     }
     // DSN natif : la prise en charge vaut départ de la transition liée ; chaque étape est historisée dans le dossier
-    if (cote === 'ambulance' && ['accepter', 'en_route', 'pris_en_charge', 'arrivee', 'refuser'].includes(a)) await require('./dsn').apresTransport(c, pool, n, a);
+    if (cote === 'ambulance' && ['accepter', 'en_route', 'pris_en_charge', 'arrivee', 'refuser'].includes(a) && !detail.retour_ccs) await require('./dsn').apresTransport(c, pool, n, a);
     await evenement(c, n, a, u, detail);
     await emettre(c, n, `transport.${a}`);
     require('./flux').signaler();
@@ -589,13 +738,109 @@ async function agir(pool, u, id, b) {
     }
     // L'établissement d'origine suit son transport (cahier 3, étape 6) ; la destination est avertie de l'approche
     const vars = { numero: n.numero, coordination: co?.numero || '', ref: n.resident_ref };
-    if (cote === 'ambulance') await require('./services').notifier(c, n.origine_id, null, `transport_${a}`, vars);
-    if (n.destination_id && ['pris_en_charge', 'annuler'].includes(a)) await require('./services').notifier(c, n.destination_id, null, `transport_${a}`, vars);
+    // Étapes de l'équipage et annulation : les deux établissements sont avisés (la transmission « transmettre » et la préparation T−5 restent internes)
+    if (cote === 'ambulance' || a === 'annuler') await aviserLesDeux(c, n, `transport_${a}`, vars);
+    // §6 : préalertes historisées (reçue / consultée / prise en compte) aux deux établissements
+    const PA = { accepter: ['acceptee', ''], pris_en_charge: ['pris_en_charge', 'destination'], arrivee: ['arrivee', 'destination'] };
+    if (cote === 'ambulance' && PA[a]) await require('./prealertes-transport').emettre(c, n, PA[a][0], { cible: PA[a][1] });
     return n;
   // Signal en direct APRÈS la validation de la transaction, pour toutes les actions (y compris sur place, remise, libération,
   // préalerte et accusé de réception, qui n'en envoyaient pas) : les écrans relisent un état déjà enregistré.
   }).finally(() => require('./flux').signaler());
 }
+/** Entreprises ambulancières couvertes par le CCS de la demande (même région). */
+async function organisationsCouvertes(c, organisationId) {
+  return (await c.query(`SELECT a.id FROM organisations_secours a JOIN organisations_secours x ON x.id = $1
+    WHERE a.actif AND 'ambulance' = ANY(a.profils) AND a.config_id = x.config_id`, [organisationId])).rows.map((r) => r.id);
+}
+/**
+ * Affectation, réaffectation ou retrait par le CCS (cahier de stabilisation, §2 et §4). La décision est celle du répartiteur ;
+ * le transfert du patient, la réservation du lit ou de la chambre, les Chronos et l'historique sont conservés.
+ */
+async function affecterParCcs(c, d, u, a, b, maj) {
+  const permis = { affecter_ccs: ['demandee'], desaffecter_ccs: ['demandee'], reaffecter_ccs: ['demandee', 'acceptee', 'en_route'] };
+  if (!permis[a]) throw new ErreurHttp(400, 'action_inconnue');
+  if (!permis[a].includes(d.statut) || (a === 'affecter_ccs') === !!d.unite_id) throw new ErreurHttp(409, 'transport_statut_incompatible');
+  const avant = d.unite_id ? (await c.query('SELECT numero FROM unites_secours WHERE id = $1', [d.unite_id])).rows[0]?.numero || null : null;
+  let n; let detail;
+  if (a === 'desaffecter_ccs') {
+    n = await maj('unite_id = NULL, affectee_ccs_le = NULL, affectee_ccs_par = NULL, suite_de = NULL');
+    detail = { unite_avant: avant };
+  } else {
+    if (entier(b.unite_id) === d.unite_id) throw new ErreurHttp(409, 'reaffectation_meme_unite');
+    const suite = b.a_la_suite ? await missionPrecedente(c, d, entier(b.unite_id)) : null;
+    const unite = await verifierAffectation(c, d, b.unite_id, d.plage_confirmee_debut || d.plage_debut || d.heure_souhaitee,
+      d.plage_confirmee_fin || d.plage_fin, { organisations: await organisationsCouvertes(c, d.organisation_id), ignorer: suite?.id || null });
+    const motif = a === 'reaffecter_ccs' ? (MOTIFS_REAFFECTATION.includes(b.motif) ? b.motif : 'autre') : null;
+    // Réaffectation : le nouvel équipage doit accepter ; les étapes de l'ancien véhicule restent dans l'historique (événements)
+    n = await maj(`unite_id = $2, organisation_id = $3, affectee_ccs_le = now(), affectee_ccs_par = $4, statut = 'demandee', suite_de = $5${a === 'reaffecter_ccs' ? ', reaffectations = reaffectations + 1, en_route_le = NULL, sur_place_le = NULL' : ''}`,
+      [unite.id, unite.organisation_id, u.id, suite?.id || null]);
+    detail = { unite: unite.numero, unite_id: unite.id, unite_avant: avant, ...(motif ? { motif } : {}), ...(suite ? { a_la_suite_de: suite.numero } : {}) };
+  }
+  // Ancien véhicule : hors service en cas de panne ; sinon disponible s'il n'a plus aucune mission réelle
+  if (d.unite_id && d.unite_id !== n.unite_id) {
+    const vh = require('./vehicules');
+    if (b.motif === 'panne') await vh.fixer(c, d.unite_id, 'hors_service', { source: 'mission_ccs', utilisateurId: u.id });
+    else if (d.statut === 'en_route' && !(await vh.missionActive(c, d.unite_id))) {
+      await vh.fixer(c, d.unite_id, 'disponible', { source: 'mission_ccs', utilisateurId: u.id });
+    }
+  }
+  await evenement(c, n, a, u, detail);
+  await emettre(c, n, `transport.${a}`, { unite: detail.unite || null });
+  for (const etab of [n.origine_id, n.destination_id].filter(Boolean)) {
+    await journaliser(c, { etablissementId: etab, utilisateurId: u.id, action: ACTIONS_JOURNAL[a], detail: `${n.numero} · ${avant || '—'} → ${detail.unite || '—'}${detail.motif ? ` · ${detail.motif}` : ''}` });
+  }
+  // Préalerte automatique de l'établissement destinataire (et suivi de l'origine) : référence seulement, aucune donnée clinique
+  const code = a === 'affecter_ccs' ? 'transport_affecte' : a === 'reaffecter_ccs' ? 'transport_reaffecte' : null;
+  await aviserLesDeux(c, n, code || 'transport_desaffecte', { numero: n.numero, ref: n.resident_ref, unite: detail.unite || '—' });
+  if (a !== 'desaffecter_ccs') await require('./prealertes-transport').emettre(c, n, a === 'affecter_ccs' ? 'affectee' : 'reaffectee');
+  return n;
+}
+
+/**
+ * OG : véhicules proposés au CCS pour une demande (disponibilité réelle, position, distance, temps estimé, type, engagements, plages).
+ * Recommandation seulement : le CCS choisit et affecte. Une position inconnue n'est jamais remplacée par une estimation inventée.
+ */
+async function recommander(pool, u, id) {
+  if (!pa.ROLES_CCS.includes(u.role)) throw new ErreurHttp(403, 'role_insuffisant');
+  const d = (await pool.query(`SELECT d.*, eo.latitude, eo.longitude, cp.facteur_route, cp.vitesse_kmh, pref.categorie
+    FROM demandes_transport d JOIN etablissements eo ON eo.id = d.origine_id JOIN config_pays cp ON cp.id = eo.config_id
+    LEFT JOIN demande_transport_preferences pref ON pref.demande_id = d.id WHERE d.id = $1`, [entier(id)])).rows[0];
+  if (!d) throw new ErreurHttp(404, 'transport_introuvable');
+  const ok = (await pool.query(`SELECT 1 FROM utilisateur_organisations uo JOIN organisations_secours c ON c.id = uo.organisation_id
+    JOIN organisations_secours a ON a.id = $2 WHERE uo.utilisateur_id = $1 AND c.actif AND 'ccs' = ANY(c.profils) AND c.config_id = a.config_id`, [u.id, d.organisation_id])).rowCount;
+  if (!ok) throw new ErreurHttp(404, 'transport_introuvable');
+  const orgs = await organisationsCouvertes(pool, d.organisation_id);
+  const unites = (await pool.query(`SELECT un.id, un.numero, un.type_vehicule, o.nom AS organisation, COALESCE(ev.etat, 'disponible') AS etat,
+      p.latitude, p.longitude, p.enregistree_le AS position_le
+    FROM unites_secours un JOIN organisations_secours o ON o.id = un.organisation_id LEFT JOIN etats_vehicules ev ON ev.unite_id = un.id
+    LEFT JOIN LATERAL (SELECT latitude, longitude, enregistree_le FROM positions_unites WHERE unite_id = un.id AND enregistree_le > now() - interval '30 minutes'
+      ORDER BY enregistree_le DESC LIMIT 1) p ON true
+    WHERE un.actif AND un.organisation_id = ANY($1::int[]) ORDER BY un.numero`, [orgs])).rows;
+  const debut = d.plage_confirmee_debut || d.plage_debut || d.heure_souhaitee; const fin = d.plage_confirmee_fin || d.plage_fin;
+  const { distanceKm } = require('./services');
+  const lignes = [];
+  for (const un of unites) {
+    const raisons = [];
+    if (un.etat === 'hors_service') raisons.push('hors_service');
+    if (d.motif_transport && d.type_vehicule && d.type_vehicule !== un.type_vehicule) raisons.push('type_incompatible');
+    const eng = await engagementUnite(pool, un.id, d.id, debut, fin);
+    if (eng) raisons.push(`engage:${eng.numero}`);
+    // Enchaînement possible : occupé par un seul transport qui finit avant le début de cette demande
+    let suite = null;
+    if (eng && raisons.length === 1) suite = await missionPrecedente(pool, d, un.id).then((p) => (p && !(p.numero !== eng.numero) ? p.numero : null)).catch(() => null);
+    const km = un.latitude != null ? distanceKm({ latitude: un.latitude, longitude: un.longitude }, d) : null;
+    const eta = km == null ? null : Math.max(1, Math.round(((km * Number(d.facteur_route)) / d.vitesse_kmh) * 60));
+    lignes.push({ unite_id: un.id, numero: un.numero, organisation: un.organisation, type_vehicule: un.type_vehicule, etat: un.etat,
+      distance_km: km, eta_min: eta, position_le: un.position_le, eligible: !raisons.length, raisons, actuelle: un.id === d.unite_id, a_la_suite_de: suite });
+  }
+  lignes.sort((x, y) => (y.eligible - x.eligible) || ((x.eta_min ?? 1e9) - (y.eta_min ?? 1e9)) || x.numero.localeCompare(y.numero));
+  const premier = lignes.find((l) => l.eligible && !l.actuelle);
+  return { demande: { id: d.id, numero: d.numero, statut: d.statut, priorite: d.categorie || null, debut, fin },
+    recommandee: premier ? premier.unite_id : null, unites: lignes,
+    regle: 'OG recommande, le CCS décide, l’équipage exécute. Les véhicules engagés, hors service ou incompatibles sont exclus.' };
+}
+
 /** Historique d'une demande autorisée, y compris après archivage. */
 async function fiche(pool, u, id, q = {}) {
   const visibles = await liste(pool, u, q, entier(id));
@@ -605,4 +850,4 @@ async function fiche(pool, u, id, q = {}) {
     WHERE ev.demande_id = $1 ORDER BY ev.id`, [d.id])).rows;
   return { ...d, evenements };
 }
-module.exports = { ETATS_PATIENT, MOTIFS_PREPARATION, DEPART_NSA_SQL, dureesPlanifiees, BROUILLON_PRIVE_SQL, destinations, preparerDepuisHebergement, organisations, demander, planifier, liste, agir, fiche, OUVERTES, MOTIFS_TRANSPORT, TYPES_VEHICULE };
+module.exports = { SENS, sens, creerDepuisTransfert, recommander, engagementUnite, verifierAffectation, MOTIFS_REAFFECTATION, HORIZON_IMMEDIAT_MIN, ETATS_PATIENT, MOTIFS_PREPARATION, DEPART_NSA_SQL, dureesPlanifiees, BROUILLON_PRIVE_SQL, destinations, preparerDepuisHebergement, organisations, demander, planifier, liste, agir, fiche, OUVERTES, MOTIFS_TRANSPORT, TYPES_VEHICULE };
