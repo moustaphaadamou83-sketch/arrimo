@@ -63,6 +63,7 @@ async function moi(pool, u, etabId) {
     fonction: p?.fonction || (modele ? modele[L] : null) || ROLES[L][u.role] || u.role,
     etablissement: { id: e.id, nom: e.nom, ville: e.ville },
     departement: p?.departement || null, unite: p?.unite || null, etage: p?.etage || null, zone: p?.zone || null,
+    poste_defini: !!p,
     quart: debut && fin ? { debut, fin, en_cours: quartEnCours(debut, fin, loc.heure) } : null,
     fuseau: tz.fuseau, fuseau_source: tz.source, maintenant: maintenant.toISOString(), jour_local: loc.jour, heure_locale: loc.heure,
   };

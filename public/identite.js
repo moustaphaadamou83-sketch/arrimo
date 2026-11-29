@@ -37,7 +37,7 @@
     const lieu = [puce('departement', d.departement), puce('unite', d.unite), puce('etage', d.etage), puce('zone', d.zone), q].join('');
     zone.innerHTML = `<section class="panneau-c id-bandeau" data-identite="${e(d.email)}"><div class="en-avatar" aria-hidden="true">${e(ini)}</div>
       <div class="id-texte"><h2>${e(T('bonjour', { nom: d.nom }))}</h2><p class="id-fonction"><b>${e(d.fonction)}</b> · ${e(d.etablissement.nom)}</p>
-        ${lieu ? `<div class="id-puces">${lieu}</div>` : (o.admin ? '' : `<p class="note">${T('non_defini')}</p>`)}</div>
+        ${lieu ? `<div class="id-puces">${lieu}</div>` : (d.poste_defini ? '' : `<p class="note">${T('non_defini')}</p>`)}</div>
       <div class="id-droite"><div class="id-heure" title="${e(d.fuseau)}"><span class="note">${T('heure')}</span> <b data-id-heure>${e(heureLocale(d))}</b></div>${extra}</div></section>`;
     clearInterval(minuteur);
     minuteur = setInterval(() => { const h = document.querySelector('[data-id-heure]'); if (!h) { clearInterval(minuteur); return; } h.textContent = heureLocale(d); }, 15000);

@@ -1373,12 +1373,12 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .pa-t-approche, .pa-t-hist { margin: var(--e1) 0; padding-left: 1.2em; }
 .pa-t-ind { color: var(--attention-texte); }
 /* Identité et poste (cahier « Espaces personnels », 30 nov. 2026) : même bandeau sur tous les Accueils */
-.id-bandeau { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.id-bandeau, :root[data-design="v2"] .panneau-c.id-bandeau { display: flex; flex-direction: row; gap: 14px; align-items: center; flex-wrap: wrap; }
 .id-bandeau h2 { margin: 0; font-size: 1.25rem; }
 .id-bandeau .id-texte { flex: 1 1 320px; min-width: 0; }
 .id-bandeau .id-fonction { margin: 2px 0 6px; }
 .id-puces { display: flex; flex-wrap: wrap; gap: 6px; }
-.id-puce { border: 1px solid var(--bordure, #E2E8F0); border-radius: 999px; padding: 3px 10px; font-size: .88rem; background: var(--fond-carte, #fff); }
+.id-puce { border: 1px solid var(--bordure, #E2E8F0); border-radius: 999px; padding: 3px 10px; font-size: .88rem; background: transparent; color: inherit; }
 .id-puce.ok { border-color: #16A34A; }
 .id-droite { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-left: auto; }
 .id-heure b { font-variant-numeric: tabular-nums; }
