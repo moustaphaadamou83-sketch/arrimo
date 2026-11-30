@@ -1449,7 +1449,7 @@ ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_type_chec
 ALTER TABLE organisations_secours ADD COLUMN IF NOT EXISTS profils text[];
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'organisations_secours_profils_check') THEN
-    ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance']::text[]);
+    ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites']::text[]);
   END IF;
 END $$;
 -- Organisations créées avant les profils (profils NULL seulement) : profil déduit du type. Un profil retiré par un administrateur
@@ -2105,7 +2105,7 @@ ALTER TABLE organisations_secours DROP CONSTRAINT IF EXISTS organisations_secour
 ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites']::text[]);
 -- L'Horloge suit aussi les visites
 ALTER TABLE horodatages DROP CONSTRAINT IF EXISTS horodatages_objet_check;
-ALTER TABLE horodatages ADD CONSTRAINT horodatages_objet_check CHECK (objet IN ('prealerte', 'transfert', 'demande_transport', 'demande_hebergement', 'mission_ccs', 'passage_chrono', 'coordination', 'visite'));
+ALTER TABLE horodatages ADD CONSTRAINT horodatages_objet_check CHECK (objet IN ('prealerte', 'transfert', 'demande_transport', 'demande_hebergement', 'mission_ccs', 'passage_chrono', 'coordination', 'visite', 'dsn_transition'));  -- liste complète : rejouer le schéma ne doit jamais retirer une valeur ajoutée plus loin
 
 -- Visites confirmées : visites prévues du CLSC ou d'un prestataire chez les résidents d'une résidence (RPA, CHSLD…).
 -- Type de visite = catégorie de service (jamais un diagnostic) ; arrivée et départ au clic ou par la position autour de la résidence
