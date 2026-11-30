@@ -51,6 +51,7 @@ const MESSAGES = {
   reinitialisation_deja_en_cours: 'Une remise à zéro est déjà en cours. Réessayez dans un instant.',
   // requêtes
   parametre_invalide: 'Paramètre {nom} invalide.',
+  fuseau_invalide: 'Fuseau horaire inconnu (exemple : America/Toronto).',
   action_inconnue: 'Action inconnue.',
   date_invalide: 'Date invalide.',
   rien_a_modifier: 'Rien à modifier.',
