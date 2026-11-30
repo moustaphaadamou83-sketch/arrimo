@@ -41,7 +41,7 @@ test.after(async () => { process.env.ARRIMO_ENV = envAvant; await new Promise((r
 
 test('fuseau : validation, résolution saisi > position > pays, jour local juste avant et après minuit', async () => {
   assert.ok(F.valide('America/Moncton')); assert.ok(F.valide('Africa/Abidjan'));
-  assert.ok(!F.valide('Mars/Olympus')); assert.ok(!F.valide('America/Toronto; DROP TABLE x')); assert.throws(() => F.normaliser('Pas/Un_Fuseau'), /fuseau_invalide/);
+  assert.ok(!F.valide('Mars/Olympus')); assert.ok(!F.valide('America/Toronto; DROP TABLE x')); assert.throws(() => F.normaliser('Pas/Un_Fuseau'), { code: 'fuseau_invalide', statut: 400 });
   assert.strictEqual((await F.deEtablissement(pool, ids.h)).source, 'pays');
   assert.ok(await F.retenirAuto(pool, ids.h, 'America/Halifax'));
   assert.deepStrictEqual(await F.deEtablissement(pool, ids.h), { fuseau: 'America/Halifax', source: 'position' });
