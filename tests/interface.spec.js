@@ -731,7 +731,8 @@ test('environnement neuf : premier compte, mot de passe choisi, premier établis
 });
 
 /* ------------------------------------------------------------------ console SH (C2, C4) */
-test('console SH : première connexion, hôpital, implantation, formation, go-live, activation, rapport · 3 largeurs', { timeout: 400000 }, async () => {
+// Trois largeurs complètes (ordinateur, tablette, téléphone) : jusqu'à ~400 s quand la machine de recette est partagée ; 600 s de marge (30 nov. 2026)
+test('console SH : première connexion, hôpital, implantation, formation, go-live, activation, rapport · 3 largeurs', { timeout: 600000 }, async () => {
   const { Pool } = require('pg');
   const { creerAppSh } = require('../src/sh/app');
   const { premierCompteSh } = require('../db/sh-premier-compte');
