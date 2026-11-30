@@ -627,7 +627,9 @@ function creerApp(pool, options = {}) {
   // Postes de travail (30 nov. 2026) : identité et poste de la personne connectée, personnel et postes (direction), modification journalisée
   api.get('/moi/poste', route((req) => require('./postes').moi(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
   api.get('/admin/postes', route((req) => require('./postes').liste(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
+  api.put('/admin/postes/:id/absence', route((req) => require('./postes').absence(pool, req.utilisateur, entier(req.params.id, 'id'), req.body || {}, { journalAdmin: admin.journalAdmin })));
   api.put('/admin/postes/:id', route((req) => require('./postes').modifier(pool, req.utilisateur, entier(req.params.id, 'id'), req.body || {}, { journalAdmin: admin.journalAdmin })));
+  api.get('/entretien/performance', route((req) => require('./entretien').performance(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'), req.query)));
   api.get('/entretien/accueil', route((req) => require('./entretien').accueil(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));
   api.post('/nettoyage/civieres/:id/debut', route((req) => require('./entretien').debutCiviere(pool, req.utilisateur, entier(req.params.id, 'id'))));
   api.post('/nettoyage/:id/debut', route(async (req) => {

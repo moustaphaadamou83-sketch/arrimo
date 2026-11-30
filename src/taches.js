@@ -139,6 +139,7 @@ async function attribuer(pool, u, tacheId, b = {}) {
   if (b.utilisateur_id != null) {
     const x = (await pool.query(`SELECT x.id, x.nom, x.role FROM utilisateurs x JOIN utilisateur_etablissements ue ON ue.utilisateur_id = x.id AND ue.etablissement_id = $2 WHERE x.id = $1 AND x.actif`, [Number(b.utilisateur_id), t.etablissement_id])).rows[0];
     if (!x) throw new ErreurHttp(404, 'objet_introuvable');
+    if ((await pool.query(`SELECT ${require('./postes').ABSENT_SQL('$2')} AS a FROM utilisateurs x WHERE x.id = $1`, [x.id, t.etablissement_id])).rows[0]?.a) throw new ErreurHttp(409, 'agent_absent', { nom: x.nom });
     if (t.assigne_role && x.role !== t.assigne_role && !RESPONSABLES.includes(x.role)) throw new ErreurHttp(409, 'tache_role_incompatible');
     cible = x.id; nom = x.nom;
   }

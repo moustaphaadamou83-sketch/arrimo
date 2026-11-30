@@ -45,6 +45,7 @@ setInterval(() => require('./suivi-alertes').tourner(pool).catch((e) => console.
 setInterval(() => require('./prealertes-transport').veiller(pool).catch((e) => console.error('Préalertes transport :', e.code || e.name)), 60000).unref();
 setInterval(() => require('./chrono').notifierAttentes(pool).catch((e) => console.error('Alertes Chrono :', e.code || e.name)), 60000).unref();
 setInterval(() => require('./taches').notifierRetards(pool).catch((e) => console.error('Tâches en retard :', e.code || e.name)), 15 * 60000).unref();
+setInterval(() => require('./postes').appliquerAbsences(pool).catch((e) => console.error('Absences :', e.code || e.name)), 15 * 60000).unref();
 setInterval(() => require('./famille').relancer(pool).catch((e) => console.error('Relances famille :', e.code || e.name)), 15 * 60000).unref();
 // Webhooks sortants signés : file d'envoi traitée toutes les 30 s (nouvelles tentatives, abandon visible en supervision)
 setInterval(() => require('./webhooks').envoyer(pool).catch((e) => console.error('Webhooks :', e.code || e.name)), 30000).unref();

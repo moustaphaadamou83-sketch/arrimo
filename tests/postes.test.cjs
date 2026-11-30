@@ -132,3 +132,32 @@ test('import CSV : colonnes du poste facultatives, quart contrôlé', async () =
   const mauvais = await imp.verifier(pool, ids.h, 'utilisateurs', 'nom,courriel,role,quart\nX,x.import@demo.arrimo,entretien,7h-15h\n');
   assert.ok(mauvais.erreurs.some((e) => e.code === 'quart_invalide'));
 });
+
+test('absence : tâches ouvertes remises à la file du rôle, attribution refusée, retour à la normale', async () => {
+  const t = (await pool.query(`INSERT INTO taches_etab (etablissement_id, type, titre, assigne_role, assigne_a) VALUES ($1, 'entretien', 'Chambre 201 à préparer', 'entretien', $2) RETURNING id`, [ids.h, ids.ent])).rows[0].id;
+  const auj = (await appel('dir', 'GET', `/moi/poste?etablissement_id=${ids.h}`)).body.jour_local;
+  assert.strictEqual((await appel('coord', 'PUT', `/admin/postes/${ids.ent}/absence`, { etablissement_id: ids.h, du: auj, au: auj })).status, 403);
+  assert.strictEqual((await appel('dir', 'PUT', `/admin/postes/${ids.ent}/absence`, { etablissement_id: ids.h, du: auj, au: '2000-01-01' })).status, 400);
+  let r = await appel('dir', 'PUT', `/admin/postes/${ids.ent}/absence`, { etablissement_id: ids.h, du: auj, au: auj, motif: 'formation' });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.body.taches_remises, 1);
+  assert.strictEqual((await pool.query('SELECT assigne_a FROM taches_etab WHERE id = $1', [t])).rows[0].assigne_a, null);
+  assert.ok((await appel('ent', 'GET', `/moi/poste?etablissement_id=${ids.h}`)).body.absence);
+  r = await appel('dir', 'POST', `/taches/${t}/attribuer`, { utilisateur_id: ids.ent });
+  assert.strictEqual(r.status, 409); assert.strictEqual(r.body.code, 'agent_absent');
+  assert.match((await pool.query("SELECT detail FROM journal WHERE action = 'Tâche attribuée' ORDER BY id DESC LIMIT 1")).rows[0].detail, /absence/);
+  // Absence retirée : l'attribution redevient possible
+  assert.strictEqual((await appel('dir', 'PUT', `/admin/postes/${ids.ent}/absence`, { etablissement_id: ids.h, du: null })).status, 200);
+  assert.strictEqual((await appel('dir', 'POST', `/taches/${t}/attribuer`, { utilisateur_id: ids.ent })).status, 200);
+  assert.strictEqual((await appel('ent', 'GET', `/moi/poste?etablissement_id=${ids.h}`)).body.absence, null);
+});
+
+test('performance de l\'entretien : responsables seulement, par agent, durées médianes', async () => {
+  assert.strictEqual((await appel('ent', 'GET', `/entretien/performance?etablissement_id=${ids.h}`)).status, 403);
+  assert.strictEqual((await appel('dir2', 'GET', `/entretien/performance?etablissement_id=${ids.h}`)).status, 403);
+  const l = (await pool.query("SELECT id FROM lits WHERE etablissement_id = $1 AND etat = 'nettoyage' ORDER BY id LIMIT 1", [ids.h])).rows[0];
+  await transaction(pool, (c) => changerEtat(c, pool, ids.ent, l.id, 'libre', {}));
+  const r = await appel('coord', 'GET', `/entretien/performance?etablissement_id=${ids.h}&jours=30`);
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.body.jours, 30);
+  const a = r.body.agents.find((x) => x.utilisateur_id === ids.ent);
+  assert.ok(a && a.remises >= 1 && a.lits >= 1, JSON.stringify(r.body)); assert.ok(a.total_med >= 0);
+});

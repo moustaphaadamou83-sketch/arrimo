@@ -95,6 +95,35 @@ async function ressources(pool, u, etabId, { jour = true } = {}) {
   return { maintenant: maintenant.toISOString(), fuseau: tz, en_cours: enCours, terminees, hors_perimetre: horsPerimetre, perimetre: poste ? { departement: poste.departement, etage: poste.etage, zone: poste.zone } : null };
 }
 
+/**
+ * Performance de l'entretien (cahier « Espaces personnels », 30 nov. 2026) : par agent, sur 7 ou 30 jours, nombre de remises en
+ * disponibilité, durées médianes (attente avant le nettoyage, nettoyage, total depuis la libération) et dépassements du seuil.
+ * Responsables seulement ; mêmes sources que l'Accueil (journal immuable). Mesure d'organisation, jamais une évaluation clinique.
+ */
+async function performance(pool, u, etabId, q = {}) {
+  exigerEtablissement(u, etabId);
+  if (!['coordonnateur', 'admin_etab', 'gestionnaire'].includes(u.role)) throw new ErreurHttp(403, 'role_insuffisant');
+  const jours = Number(q.jours) === 30 ? 30 : 7;
+  const seuil = await require('./postes').seuil(pool, etabId, 'nettoyage');
+  const r = (await pool.query(`WITH fins AS (
+      SELECT j.id, j.date AS fin, j.utilisateur_id, j.lit_id, j.civiere_id,
+        (SELECT j2.date FROM journal j2 WHERE ((j.lit_id IS NOT NULL AND j2.lit_id = j.lit_id) OR (j.civiere_id IS NOT NULL AND j2.civiere_id = j.civiere_id))
+          AND NOT j2.refuse AND j2.nouvel_etat = 'nettoyage' AND j2.id < j.id ORDER BY j2.id DESC LIMIT 1) AS liberation,
+        (SELECT j2.date FROM journal j2 WHERE ((j.lit_id IS NOT NULL AND j2.lit_id = j.lit_id) OR (j.civiere_id IS NOT NULL AND j2.civiere_id = j.civiere_id))
+          AND NOT j2.refuse AND j2.action IN ('Nettoyage commencé', 'Nettoyage de civière commencé') AND j2.id < j.id ORDER BY j2.id DESC LIMIT 1) AS debut
+      FROM journal j WHERE j.etablissement_id = $1 AND NOT j.refuse AND j.ancien_etat = 'nettoyage' AND j.nouvel_etat = 'libre' AND j.date > now() - make_interval(days => $2))
+    SELECT f.utilisateur_id, COALESCE(x.nom, '—') AS nom, count(*)::int AS remises,
+      count(*) FILTER (WHERE f.lit_id IS NOT NULL)::int AS lits, count(*) FILTER (WHERE f.civiere_id IS NOT NULL)::int AS civieres,
+      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.debut - f.liberation) / 60) FILTER (WHERE f.debut >= f.liberation))::int AS attente_med,
+      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.fin - f.debut) / 60) FILTER (WHERE f.debut >= f.liberation))::int AS nettoyage_med,
+      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.fin - f.liberation) / 60))::int AS total_med,
+      count(*) FILTER (WHERE extract(epoch FROM f.fin - f.liberation) / 60 > $3)::int AS depassements
+    FROM fins f LEFT JOIN utilisateurs x ON x.id = f.utilisateur_id WHERE f.liberation IS NOT NULL
+    GROUP BY f.utilisateur_id, x.nom ORDER BY remises DESC`, [etabId, jours, seuil])).rows;
+  const tot = r.reduce((s, x) => s + x.remises, 0);
+  return { jours, seuil_min: seuil, total: tot, depassements: r.reduce((s, x) => s + x.depassements, 0), agents: r };
+}
+
 /** Accueil de l'agent : identité réelle du compte, indicateurs de son périmètre, interventions (même source que Nettoyage). */
 async function accueil(pool, u, etabId) {
   exigerEtablissement(u, etabId);
@@ -144,4 +173,4 @@ async function debutCiviere(pool, u, civiereId) {
   });
 }
 
-module.exports = { ressources, accueil, debutCiviere, phases };
+module.exports = { performance, ressources, accueil, debutCiviere, phases };

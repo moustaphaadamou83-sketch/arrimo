@@ -77,7 +77,7 @@ async function tache(c, etabId, u, t) {
   // Attribution automatique (cahier Personnel & Tâches, 6 et 8) : seulement si la règle est activée ET qu'une seule personne active a le rôle
   // demandé dans l'établissement ; sinon la tâche reste dans la file du rôle (jamais à une personne non autorisée ou inactive).
   if (n.assigne_role && (await require('./taches').lireParametres(c, etabId, 'taches')).attribution_auto === 'seul_agent') {
-    const x = (await c.query(`SELECT x.id FROM utilisateurs x JOIN utilisateur_etablissements ue ON ue.utilisateur_id = x.id WHERE ue.etablissement_id = $1 AND x.role = $2 AND x.actif`, [etabId, n.assigne_role])).rows;
+    const x = (await c.query(`SELECT x.id FROM utilisateurs x JOIN utilisateur_etablissements ue ON ue.utilisateur_id = x.id WHERE ue.etablissement_id = $1 AND x.role = $2 AND x.actif AND NOT ${require('./postes').ABSENT_SQL('$1')}`, [etabId, n.assigne_role])).rows;
     if (x.length === 1) { await c.query('UPDATE taches_etab SET assigne_a = $2 WHERE id = $1', [n.id, x[0].id]); n.assigne_a = x[0].id; }
   }
   return n;

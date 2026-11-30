@@ -2433,6 +2433,22 @@ async function vueNettoyage() {
     <div class="liste" id="net-grille"></div>`;
   // Cartes d'intervention en grille (28 nov. 2026) : même composant que l'Accueil de l'agent ; heures et durées du cycle (Chrono)
   await window.ArrimoEntretien.grille($('#net-grille'), { ...optsFlux(), brancher: () => {} });
+  // Performance de l'entretien (responsables) : par agent, 7 ou 30 jours, durées médianes et dépassements du seuil — mesure d'organisation
+  if (superviseur) {
+    const zone = document.createElement('section'); zone.className = 'panneau-c net-perf'; v.appendChild(zone);
+    const P = (k, vars) => esc(t(`nettoyage.perf_${k}`, vars));
+    const dessiner = async (jours) => {
+      const d = await api('GET', `/entretien/performance?etablissement_id=${etat.ctx}&jours=${jours}`).catch(() => null); if (!d) { zone.remove(); return; }
+      const m = (n) => (n == null ? '—' : `${n} min`);
+      zone.innerHTML = `<div class="ligne" style="justify-content:space-between"><h3>${P('titre')}</h3><div class="seg">${[7, 30].map((j) => `<button type="button" class="btn${j === d.jours ? ' pri' : ''}" data-perf="${j}">${P('jours', { n: j })}</button>`).join('')}</div></div>
+        <p class="note">${P('resume', { n: d.total, d: d.depassements, s: d.seuil_min })}</p>
+        ${d.agents.length ? `<div class="tableau"><table><thead><tr><th>${P('agent')}</th><th>${P('remises')}</th><th>${P('lits_civ')}</th><th>${P('attente')}</th><th>${P('nettoyage')}</th><th>${P('total')}</th><th>${P('depassements')}</th></tr></thead>
+          <tbody>${d.agents.map((a) => `<tr><td><span class="donnee">${esc(a.nom)}</span></td><td class="num">${a.remises}</td><td class="num">${a.lits} / ${a.civieres}</td><td class="num">${m(a.attente_med)}</td><td class="num">${m(a.nettoyage_med)}</td><td class="num">${m(a.total_med)}</td><td class="num">${a.depassements}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">${P('aucune')}</p>`}
+        <p class="note">${P('note')}</p>`;
+      zone.querySelectorAll('[data-perf]').forEach((b) => { b.onclick = () => dessiner(Number(b.dataset.perf)); });
+    };
+    await dessiner(7);
+  }
   // Cahier ultime (section 9) : les préparations de chambres (tâches de l'entretien) sont visibles ici aussi, même source que « Personnel et tâches »
   const taches = etabCtx()?.type_etablissement === 'chsld' ? ((await api('GET', `/chsld/taches?etablissement_id=${etat.ctx}`).catch(() => null)) || []) : [];
   const prep = (Array.isArray(taches) ? taches : taches.taches || []).filter((x) => ['preparation_chambre', 'entretien'].includes(x.type) && ['a_faire', 'en_cours'].includes(x.statut));
@@ -3019,9 +3035,15 @@ async function vueAdmin() {
       const p = postes.find((x) => x.id === Number(b.dataset.poste)) || {};
       const ch = (k, type = 'text', max = 80) => `<div class="champ"><label class="lbl" for="p-${k}">${D(`p_${k}`)}</label><input id="p-${k}" type="${type}" maxlength="${max}" autocomplete="off" value="${esc(p[k] || '')}"></div>`;
       modale(t('admin.poste_titre', { nom: b.dataset.nom }), `<p class="note">${D('poste_aide')}</p>${ch('fonction')}${ch('departement')}${ch('unite')}<div class="ligne">${ch('etage', 'text', 20)}${ch('zone')}</div>
-        <div class="ligne">${ch('quart_debut', 'time')}${ch('quart_fin', 'time')}</div>`,
+        <div class="ligne">${ch('quart_debut', 'time')}${ch('quart_fin', 'time')}</div>
+        <fieldset class="panneau-c"><legend class="lbl">${D('absence')}</legend><p class="note">${D('absence_aide')}</p>
+          <div class="ligne">${ch('absent_du', 'date', 10)}${ch('absent_au', 'date', 10)}<div class="champ"><label class="lbl" for="p-absence_motif">${D('p_absence_motif')}</label><select id="p-absence_motif">${['conge', 'formation', 'affectation', 'autre'].map((m) => `<option value="${m}"${p.absence_motif === m ? ' selected' : ''}>${D(`motif_${m}`)}</option>`).join('')}</select></div></div>
+          <div class="ligne"><button type="button" class="btn" id="p-absence-ok">${D('absence_enregistrer')}</button>${p.absent_du ? `<button type="button" class="btn" id="p-absence-retirer">${D('absence_retirer')}</button>` : ''}</div></fieldset>`,
       [{ label: t('general.annuler') }, { label: t('general.enregistrer'), pri: true, run: async () => (await agir(null, () => api('PUT', `/admin/postes/${b.dataset.poste}`, {
         etablissement_id: etat.ctx, ...Object.fromEntries(['fonction', 'departement', 'unite', 'etage', 'zone', 'quart_debut', 'quart_fin'].map((k) => [k, $(`#p-${k}`).value])) }), t('admin.poste_ok'))) !== null || false }]);
+      const absence = (corps) => agir(null, async () => { const r = await api('PUT', `/admin/postes/${b.dataset.poste}/absence`, { etablissement_id: etat.ctx, ...corps }); toast(t('admin.absence_ok', { n: r.taches_remises })); return r; });
+      $('#p-absence-ok').onclick = () => absence({ du: $('#p-absent_du').value, au: $('#p-absent_au').value, motif: $('#p-absence_motif').value });
+      $('#p-absence-retirer')?.addEventListener('click', () => absence({ du: null }));
     }; });
     corps.querySelectorAll('[data-reinit]').forEach((b) => {
       b.onclick = () => modale(t('admin.reinit_titre', { nom: b.dataset.nom }), `<p>${D('reinit_aide')}</p>
