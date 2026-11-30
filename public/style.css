@@ -1322,7 +1322,7 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 /* Entretien (28 nov. 2026) : Accueil de l'agent et cartes d'intervention en grille alignée ; jetons de la charte, clair et sombre */
 .en-identite { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .en-identite h2 { margin: 0; } .en-identite .en-sync { margin-left: auto; }
-.en-avatar { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; background: var(--principal); color: #fff; flex: none; }
+.en-avatar { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; background: var(--principal-plein); color: #fff; flex: none; }
 .en-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 14px; }
 .en-kpi { display: grid; gap: 2px; text-align: left; padding: 12px 14px; border: 1px solid var(--bordure); border-radius: 12px; background: var(--carte); color: var(--texte); font: inherit; cursor: pointer; min-height: 76px; }
 .en-kpi .v { font-size: 1.8rem; font-weight: 800; color: var(--principal); } .en-kpi .lbl { color: var(--texte-2-fond); font-weight: 600; font-size: .9rem; }

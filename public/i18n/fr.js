@@ -816,6 +816,7 @@ window.ARRIMO_I18N.fr = {
     th_date: 'Date', th_par: 'Par', th_action: 'Action', th_cible: 'Cible', th_detail: 'Détail', th_etab: 'Établissement', aucune_action: 'Aucune action.',
   },
   erreurs: {
+    fuseau_invalide: 'Fuseau horaire inconnu (exemple : America/Toronto).',
     chambre_en_preparation: 'La chambre {code} est encore en préparation : terminez la tâche de préparation (onglet « Personnel et tâches » ou compte de l’entretien) ; la chambre est alors déclarée prête d’elle-même.',
     patient_non_nsa: 'Le patient du lit {code} n’est pas désigné NSA.',
     orientation_chsld_deja_faite: 'Une demande est déjà en cours pour ce patient ({numero}, {chsld}).',

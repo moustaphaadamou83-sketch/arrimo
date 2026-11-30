@@ -816,6 +816,7 @@ window.ARRIMO_I18N.en = {
   },
   // Messages d'erreur du serveur, par code (src/erreurs.js)
   erreurs: {
+    fuseau_invalide: 'Unknown time zone (example: America/Toronto).',
     mission_lieu_requis: 'Enter the incident location (address or landmark, never a name).',
     mission_invalide: 'Invalid priority or category.',
     unite_non_disponible: 'Unit {unite} is not available.',
