@@ -52,7 +52,7 @@ const MESSAGES = {
   // requêtes
   parametre_invalide: 'Paramètre {nom} invalide.',
   fuseau_invalide: 'Fuseau horaire inconnu (exemple : America/Toronto).',
-  agent_absent: '{nom} est absent(e) aujourd’hui : la tâche reste dans la file du rôle.',
+  agent_absent: '{nom} est en absence aujourd’hui : la tâche reste dans la file du rôle.',
   action_inconnue: 'Action inconnue.',
   date_invalide: 'Date invalide.',
   rien_a_modifier: 'Rien à modifier.',
