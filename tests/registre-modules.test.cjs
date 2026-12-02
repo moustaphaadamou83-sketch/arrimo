@@ -17,7 +17,8 @@ test('Hôpital : 12 modules au plus, Congés et Alertes séparés, jamais Dépar
   assert.ok(!R.CATEGORIES_FLUX.hopital.includes('interhebergement'));
 });
 test('Hébergement (CHSLD, RPA) : Résidents, Départs, Secours 911, jamais Interhospitalier', () => {
-  assert.deepStrictEqual(R.NAV.hebergement.map((m) => m.id), ['accueil', 'residents', 'capacites', 'departs', 'transferts', 'urgences', 'chrono', 'alertes', 'operations', 'pilotage', 'reseau', 'administration']);
+  // Refonte CHSLD (2 déc. 2026) : onze modules ; Départs et Transferts réunis dans Mouvements ; Alertes dans Chrono ; Agenda
+  assert.deepStrictEqual(R.NAV.hebergement.map((m) => m.id), ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']);
   for (const type of [null, 'rpa', 'ri']) {
     const e = ecrans(heb({ transport_ambulancier: true }, type));
     assert.ok(e.includes('c-departs') && e.includes('c-alertes') && e.includes('c-urgences'), type);
@@ -70,4 +71,19 @@ test('Parité FR/EN des intitulés du registre et des modules Congés/Alertes', 
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/conges-alertes.js'), 'utf8');
   const m = src.match(/const TX = (\{[\s\S]*?\n  \});/); const TX = Function(`return ${m[1]}`)();
   assert.deepStrictEqual(Object.keys(TX.fr).sort(), Object.keys(TX.en).sort());
+});
+
+test('Refonte CHSLD : écrans détaillés hors menu mais autorisés, anciennes clés SH toujours respectées', () => {
+  const mvt = R.NAV.hebergement.find((m) => m.id === 'mouvements');
+  assert.deepStrictEqual(mvt.sous.filter((x) => x.nav !== false).map((x) => x.v), ['mouvements']);
+  const e = ecrans(heb({ transport_ambulancier: true, bourse_places: true }));
+  for (const v of ['mouvements', 'c-mouvements', 'c-reseau', 'c-departs', 'flux', 'c-alertes', 'bourse', 'c-demandes']) assert.ok(e.includes(v), v);
+  // Une ancienne clé SH (avant la refonte) coupe toujours le même écran
+  assert.ok(!ecrans(heb({ transport_ambulancier: true, 'sm:departs': false })).includes('c-departs'));
+  assert.ok(!ecrans(heb({ transport_ambulancier: true, 'sm:alertes': false })).includes('c-alertes'));
+  assert.ok(!ecrans(heb({ transport_ambulancier: true, 'sm:transferts.demandes': false })).includes('c-demandes'));
+  assert.ok(!ecrans(heb({ transport_ambulancier: true, 'sm:mouvements': false })).includes('mouvements'));
+  assert.strictEqual(R.routeAutorisee(heb({ 'sm:mouvements.mouvements': false }), '/chsld/mouvements', TE.moduleActif).ok, false);
+  // Profils : direction et soignant voient Mouvements et Agenda, jamais les anciens modules
+  for (const p of ['direction_coordination', 'soignant']) for (const m of ['mouvements', 'bourse', 'agenda']) assert.ok(R.PROFILS.hebergement[p].modules.includes(m), `${p} ${m}`);
 });

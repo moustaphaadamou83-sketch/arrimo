@@ -1390,7 +1390,7 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 @media (max-width: 640px) { .id-droite { align-items: flex-start; margin-left: 0; } }
 #nom-utilisateur { max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 /* Refonte CHSLD (2 déc. 2026) : écrans détaillés hors menu (joignables depuis Mouvements), affichés seulement lorsqu'ils sont ouverts */
-#onglets button.hors-menu:not([aria-selected="true"]) { display: none !important; }
+#onglets button.ecran-detaille:not([aria-selected="true"]) { display: none !important; }
 .mvt-vues { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .mvt-filtres { gap: 8px; flex-wrap: wrap; margin-bottom: 10px; } .mvt-filtres input { flex: 1 1 240px; }
 .mvt-liste { display: grid; gap: 8px; }

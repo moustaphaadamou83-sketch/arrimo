@@ -73,6 +73,17 @@ async function universel(pool, u, etabId) {
   ]);
   // Patients et séjours : TOUS les séjours actifs autorisés (lits occupés, civières, demandes d'admission), étape et seuils configurés
   const [patients, organisation] = entretien ? [[], null] : await Promise.all([CS.sejoursActifs(pool, etabId, cfg, now), CS.organisation(pool, etabId)]);
+  // Refonte CHSLD (2 déc. 2026, fiches individuelles Chrono) : nom du résident pour le personnel de SON établissement (jamais l'entretien,
+  // qui ne reçoit aucun séjour) et prochaine action de l'étape. Un séjour normal en CHSLD n'est jamais un retard.
+  if (!entretien && e.type_etablissement !== 'hopital' && patients.length) {
+    const L = u.langue === 'en' ? 'en' : 'fr'; const T = (fr, en) => (L === 'en' ? en : fr);
+    const noms = new Map((await pool.query('SELECT id, prenom, nom FROM residents WHERE etablissement_id = $1 AND id = ANY($2::int[])', [etabId, patients.map((p) => p.resident_id).filter(Boolean)])).rows.map((r) => [r.id, `${r.prenom} ${r.nom}`]));
+    const ACTIONS = { attente_admission_heb: T('Préparer l’admission et la chambre', 'Prepare the admission and the room'), resident_present: null,
+      hospitalise_externe: T('Suivre l’hospitalisation ; anticiper le retour (place conservée)', 'Follow the hospital stay; plan the return (bed held)'),
+      retour_a_reintegrer: T('Réintégrer le résident dans sa chambre', 'Reinstate the resident in their room'), absent: T('Enregistrer le retour du résident', 'Record the resident’s return'),
+      transfert_en_cours: T('Confirmer le départ et suivre le transport', 'Confirm departure and track the transport') };
+    for (const p of patients) { p.nom = noms.get(p.resident_id) || null; p.prochaine_action = ACTIONS[p.etape] ?? null; }
+  }
   const capacites = [
     ...lits.rows.filter((l) => l.etat === 'nettoyage' && l.intervention === 'en_cours').map((l) => it('nettoyage_en_cours', { objet: 'lit', id: l.id, ressource: l.code, unite: l.unite, phase: 'en_desinfection', statut: 'en_desinfection' }, l.intervention_debut, now)),
     ...lits.rows.filter((l) => l.etat === 'nettoyage' && l.intervention === 'controle_requis').map((l) => it('nettoyage_attente', { objet: 'lit', id: l.id, ressource: l.code, unite: l.unite, phase: 'en_verification', statut: 'en_verification' }, l.intervention_fin || l.intervention_debut, now)),

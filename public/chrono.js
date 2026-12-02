@@ -561,9 +561,9 @@
       x.paralleles?.length ? K('s_parallele', { p: paralleles(x.paralleles) }) : '',
     ].filter(Boolean);
     return `<article class="carte-chrono carte-sejour niveau-${esc(x.niveau || 'gris')}" data-niveau-carte data-sejour="${esc(x.reference)}" tabindex="0" role="button" aria-label="${K('s_ouvrir', { r: x.reference })}">
-      <header class="cs-tete"><h4><span class="ref-patient">${esc(x.reference)}</span></h4><span class="etape-badge">${etape(x.etape)}</span></header>
+      <header class="cs-tete"><h4>${x.nom ? `<span class="donnee">${esc(x.nom)}</span> ` : ''}<span class="ref-patient">${esc(x.reference)}</span></h4><span class="etape-badge">${etape(x.etape)}</span></header>
       <div class="cs-anneaux">${total}${et}</div>
-      <div class="cc-corps">${info.map((l) => `<p>${l}</p>`).join('')}<p class="note">${seuil}</p>
+      <div class="cc-corps">${x.prochaine_action ? `<p class="cs-prochaine"><span class="note">${K('s_prochaine')}</span> <b>${esc(x.prochaine_action)}</b></p>` : ''}${info.map((l) => `<p>${l}</p>`).join('')}<p class="note">${seuil}</p>
         ${reco(x.recommandation) ? `<p class="cs-og"><b>OG</b> ${K('s_og', { r: reco(x.recommandation) })}</p>` : ''}
         <p class="cc-niveau"><span class="pastille-chrono"></span><span class="cc-mot">${motNiveau(x.niveau)}</span></p></div></article>`;
   }
@@ -571,7 +571,7 @@
   function ligneSejour(x) {
     const d = (depuis, s) => (depuis ? `<b class="num duree-seule" data-depuis="${esc(depuis)}"${seuilsAttr(s, depuis)}>--:--:--</b>` : `<span class="note">${K('u_inconnu')}</span>`);
     return `<tr class="niveau-${esc(x.niveau || 'gris')}" data-niveau-carte data-sejour="${esc(x.reference)}" tabindex="0" role="button" aria-label="${K('s_ouvrir', { r: x.reference })}">
-      <th><span class="pastille-chrono"></span> ${esc(x.reference)}</th><td>${etape(x.etape)}</td><td>${lieu(x) || '—'}</td><td>${emplacement(x)}</td>
+      <th><span class="pastille-chrono"></span> ${x.nom ? `<span class="donnee">${esc(x.nom)}</span> · ` : ''}${esc(x.reference)}</th><td>${etape(x.etape)}</td><td>${lieu(x) || '—'}</td><td>${emplacement(x)}</td>
       <td>${d(x.depuis, x.seuils_min)}</td><td>${d(x.sejour_depuis, x.sejour_seuils_min)}</td><td><span class="cc-mot">${motNiveau(x.niveau)}</span></td></tr>`;
   }
   const filtreP = () => (etatC.fp || (etatC.fp = {}));

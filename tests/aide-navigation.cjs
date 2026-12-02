@@ -21,6 +21,12 @@ async function allerOnglet(page, vue) {
     await page.waitForFunction((v) => document.querySelector(`#onglets button[data-v="${v}"]`)?.getAttribute('aria-selected') === 'true', vue);
     return;
   }
+  // Refonte CHSLD (2 déc. 2026) : écran détaillé hors menu, ouvert depuis son module (« Ouvrir le dossier » de Mouvements)
+  if (await page.locator(`#onglets button[data-v="${vue}"].ecran-detaille`).count()) {
+    await page.evaluate((v) => document.querySelector(`#onglets button[data-v="${v}"]`).click(), vue);
+    await page.waitForFunction((v) => document.querySelector(`#onglets button[data-v="${v}"]`)?.getAttribute('aria-selected') === 'true', vue);
+    return;
+  }
   // Navigation par espaces (22 nov. 2026) : l'espace du module est ouvert d'abord, comme le ferait un utilisateur
   const menu = page.locator('#b-nav');
   if (await menu.isVisible().catch(() => false) && await menu.getAttribute('aria-expanded') !== 'true') {

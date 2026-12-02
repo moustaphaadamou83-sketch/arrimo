@@ -89,7 +89,7 @@
       b.classList.toggle('unique', vis.length === 1);
       const horsMenu = ESPACES.find((x) => x[0] === cle)?.[5] || [];
       membres.forEach((v, j) => { for (const x of nav.querySelectorAll(`button[role="tab"][data-v="${v}"]`)) {
-        x.classList.toggle('hors-menu', horsMenu.includes(v));   // écran détaillé : joignable depuis son module, absent du menu
+        x.classList.toggle('ecran-detaille', horsMenu.includes(v));   // écran détaillé : joignable depuis son module, absent du menu
         x.style.order = modeAcc ? String(i * 100 + 1 + j) : ''; x.style.setProperty('--m-sous', `var(--m-${cle})`);
         x.classList.toggle('ferme-lateral', modeAcc && !ouvert);
       } });
