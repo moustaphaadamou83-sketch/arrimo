@@ -37,6 +37,8 @@
     if ($('#bo-fiche')) $('#bo-fiche').onclick = () => imprimer($('#bo-lit').value);
     $('#bo-inviter').onclick = inviter;
     v.querySelectorAll('[data-bo-revoquer]').forEach((b) => { b.onclick = () => agir(b, () => api('POST', `/bourse/invitations/${b.dataset.boRevoquer}/revoquer`), t('bourse.revoque_ok')); });
+    // CHSLD : places internes et réseau, liste d'attente officielle, départs prévisionnels (refonte du 2 déc. 2026)
+    if (!hopital) window.ArrimoPlacesChsld?.panneau(v, window.optsFlux());
   }
   async function imprimer(litId) {
     const f = await api('GET', `/bourse/fiche/${litId}`).catch((e) => { toast(e.message, true); return null; });

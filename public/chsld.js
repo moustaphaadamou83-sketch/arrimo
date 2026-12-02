@@ -258,6 +258,7 @@
     if ((g || role() === 'equipe_soins') && ['present', 'absent'].includes(r.statut)) actions.push(['hospitalisation', 'hospitalisation']);
     if ((g || role() === 'equipe_soins') && r.statut === 'present') actions.push(['absence', 'absence']);
     if ((g || role() === 'equipe_soins') && r.statut === 'absent') actions.push(['fin_absence', 'fin-absence']);
+    if (g && ['present', 'absent', 'hospitalise'].includes(r.statut)) actions.push(['depart_prevu', 'depart-prevu']);
     if (g && ['present', 'absent', 'hospitalise', 'preadmission'].includes(r.statut)) actions.push(['sortie', 'sortie']);
     if (g && r.statut === 'hospitalise' && r.lit_id) actions.push(['liberer_place', 'liberer-place']);
     v.innerHTML = `<div class="entete"><div><button class="btn discret" id="ch-retour">← ${C('fiche.retour')}</button>
@@ -329,6 +330,9 @@
       <dt>${C('onglets_fiche.dernier_mvt')}</dt><dd>${f.mouvements?.[0] ? `${esc(dateHeure(f.mouvements[0].date))}` : '—'}</dd></dl>
       <p class="note">${C('onglets_fiche.chrono_note')}</p><p><button type="button" class="btn" data-fiche-chrono>${C('onglets_fiche.ouvrir_chrono')}</button></p>`;
     parOnglet.chrono.push(chrono);
+    if (r.depart_prevu?.le) { const dp = document.createElement('div'); dp.className = 'panneau-c'; const p = r.depart_prevu;
+      dp.innerHTML = `<h3>${C('actions.depart_prevu')}</h3><p><b>${esc(jour(p.le))}</b> · ${esc(t(`chsld.depart_prevu.c_${p.confirmation}`))}${p.destination ? ` → ${esc(p.destination)}` : ''}</p>${p.conditions ? `<p class="note">${C('depart_prevu.conditions')} : ${esc(p.conditions)}</p>` : ''}<p class="note">${C('depart_prevu.aide')}</p>`;
+      parOnglet.sejour.push(dp); }
     const agenda = document.createElement('div'); agenda.className = 'panneau-c'; agenda.innerHTML = `<h3>${C('onglets_fiche.agenda')}</h3><p class="note">…</p>`;
     parOnglet.agenda.push(agenda);
     api('GET', `/chsld/agenda?etablissement_id=${ctx()}&debut=${new Date(maintenant - 30 * 86400000).toISOString()}&fin=${new Date(maintenant + 31 * 86400000).toISOString()}`).then((d) => {
@@ -410,6 +414,14 @@
     if (a === 'sortie') return modale(t('chsld.actions.sortie'), sel('so-motif', C('actions.motif'), ['domicile', 'autre_milieu', 'deces', 'autre'].map((m) => [m, t(`chsld.actions.motif_${m}`)])),
       [{ label: t('general.annuler') }, { label: t('general.confirmer'), pri: true, run: async () => (await agir(null, () => api('POST', `/chsld/residents/${r.id}/sortie`, { version: r.version, motif: $('#so-motif').value }), ok)) !== null || false }]);
     if (a === 'demander-transfert') return window.ArrimoMouvements.demanderTransfert(window.optsFlux(), r.id);
+    if (a === 'depart-prevu') {
+      const p = r.depart_prevu || {};
+      return modale(C('actions.depart_prevu'), `<p class="note">${C('depart_prevu.aide')}</p>${champ('dp-le', C('depart_prevu.le'), p.le || '', 'type="date"')}
+        ${champ('dp-dest', C('depart_prevu.destination'), p.destination || '', 'maxlength="120"')}${champ('dp-motif', C('depart_prevu.motif'), p.motif || '', 'maxlength="120"')}
+        ${sel('dp-conf', C('depart_prevu.confirmation'), ['envisage', 'probable', 'confirme'].map((x) => [x, t(`chsld.depart_prevu.c_${x}`)]))}${champ('dp-cond', C('depart_prevu.conditions'), p.conditions || '', 'maxlength="300"')}`,
+      [{ label: t('general.annuler') }, ...(r.depart_prevu ? [{ label: C('depart_prevu.retirer'), run: async () => (await agir(null, () => api('PUT', `/chsld/residents/${r.id}/depart-prevu`, null), ok)) !== null || false }] : []),
+        { label: t('general.enregistrer'), pri: true, run: async () => (await agir(null, () => api('PUT', `/chsld/residents/${r.id}/depart-prevu`, { le: $('#dp-le').value, destination: $('#dp-dest').value, motif: $('#dp-motif').value, confirmation: $('#dp-conf').value, conditions: $('#dp-cond').value }), ok)) !== null || false }]);
+    }
     if (a === 'hospitalisation' || a === 'transfert-chsld') {
       const hosp = a === 'hospitalisation';
       const res = hosp ? { chsld: [], hopitaux: await api('GET', `/chsld/hopitaux?etablissement_id=${ctx()}`).catch(() => []) }
@@ -455,6 +467,8 @@
     v.querySelectorAll('[data-res]').forEach((b) => { b.onclick = () => { etat.chResident = Number(b.dataset.res); allerA('c-residents'); }; });
     v.querySelectorAll('[data-conf]').forEach((b) => { b.onclick = () => agir(b, () => api('POST', `/lits/${b.dataset.conf}/confirmer-disponibilite`), t('chsld.actions.ok')); });
     if (role() !== 'entretien') await panneauHebergement(v, places);
+    // Refonte CHSLD (2 déc. 2026) : places internes et réseau, liste d'attente officielle, départs prévisionnels (même panneau que la Bourse)
+    if (role() !== 'entretien') await window.ArrimoPlacesChsld?.panneau(v, window.optsFlux());
   }
 
   /* ------------------------------------------------------------------ Profil d'hébergement et places à venir (parcours NSA, lot B) */

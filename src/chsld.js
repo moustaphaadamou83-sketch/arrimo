@@ -175,6 +175,12 @@ function statutAffiche(r) {
 async function listeResidents(pool, u, etabId, q = {}) {
   const e = await etabChsld(pool, u, etabId);
   const cond = ['r.etablissement_id = $1']; const p = [e.id];
+  // Périmètre métier (refonte CHSLD, 2 déc. 2026, §16) : un membre du personnel soignant dont le poste précise une unité ne voit que
+  // les résidents de cette unité (et ceux sans lit) ; la coordination et la direction voient tout. Contrôle côté serveur.
+  if (u.role === 'equipe_soins') {
+    const poste = await require('./postes').poste(pool, u.id, e.id);
+    if (poste?.unite) { p.push(poste.unite.trim().toLowerCase()); cond.push(`(r.lit_id IS NULL OR lower(trim((SELECT un2.nom FROM lits l2 JOIN unites un2 ON un2.id = l2.unite_id WHERE l2.id = r.lit_id))) = $${p.length})`); }
+  }
   if (q.statut === 'actifs' || !q.statut) cond.push(`r.statut NOT IN ('sorti', 'transfere')`);
   else if (q.statut !== 'tous') { p.push(String(q.statut)); cond.push(`r.statut = $${p.length}`); }
   if (q.q) { p.push(`%${String(q.q).trim().toLowerCase()}%`); cond.push(`(lower(r.nom) LIKE $${p.length} OR lower(r.prenom) LIKE $${p.length} OR lower(r.reference) LIKE $${p.length} OR lower(coalesce(r.nom_usage,'')) LIKE $${p.length})`); }

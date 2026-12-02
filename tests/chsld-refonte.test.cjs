@@ -145,3 +145,46 @@ test('Escalades réglées depuis SH : même grille que l’établissement, valid
   assert.deepStrictEqual(apres.grille[type].niveaux.map((n) => [n.role, n.delai_min]), [['coordonnateur', 15], ['admin_etab', 30]]);
   assert.strictEqual(apres.grille[type].configuree, true);
 });
+
+test('Places : synthèse interne et réseau, liste d’attente dans l’ordre officiel, départ prévisionnel jamais compté comme libre', async () => {
+  // Une place libre du CHSLD et deux demandes en attente (la plus ancienne d'abord)
+  const modele = (await pool.query("SELECT chambre_id, unite_id, type_id FROM lits WHERE etablissement_id = $1 LIMIT 1", [ids.h])).rows[0];
+  ids.lit = (await pool.query("INSERT INTO lits (chambre_id, unite_id, type_id, etablissement_id, code, etat) VALUES ($1, $2, $3, $4, 'REF-101', 'libre') RETURNING id", [modele.chambre_id, modele.unite_id, modele.type_id, ids.c])).rows[0].id;
+  await pool.query("INSERT INTO demandes_hebergement (etablissement_id, numero, provenance, statut, cree_le) VALUES ($1, 'DH-90002', 'domicile', 'en_verification', now() - interval '10 days')", [ids.c]);
+  let r = await appel('coord', 'GET', `/chsld/places-synthese?etablissement_id=${ids.c}`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.demandes[0].numero, 'DH-90002', 'ordre officiel : la plus ancienne demande d’abord');
+  assert.ok(r.body.demandes.every((d, i) => d.rang === i + 1));
+  assert.ok(r.body.internes.libres >= 1); assert.ok(r.body.demandes[0].places_compatibles >= 1);
+  const libresAvant = r.body.internes.libres;
+  // Départ prévisionnel : validé, jamais une place libre
+  assert.strictEqual((await appel('coord', 'PUT', `/chsld/residents/${ids.r4}/depart-prevu`, { le: '2026-12-20', confirmation: 'peut-etre' })).status, 400);
+  assert.strictEqual((await appel('ent', 'PUT', `/chsld/residents/${ids.r4}/depart-prevu`, { le: '2026-12-20', confirmation: 'probable' })).status, 403);
+  assert.strictEqual((await appel('coord', 'PUT', `/chsld/residents/${ids.r4}/depart-prevu`, { le: '2026-12-20', confirmation: 'probable', destination: 'Domicile', conditions: 'Aménagement du logement' })).status, 200);
+  r = await appel('coord', 'GET', `/chsld/places-synthese?etablissement_id=${ids.c}`);
+  assert.strictEqual(r.body.internes.libres, libresAvant); assert.strictEqual(r.body.internes.susceptibles, 1);
+  const mv = await appel('coord', 'GET', `/chsld/mouvements?etablissement_id=${ids.c}`);
+  assert.ok(mv.body.dossiers.some((x) => x.cle === `depart_prevu:${ids.r4}` && x.statut === 'prevu'));
+  assert.strictEqual((await appel('coord', 'PUT', `/chsld/residents/${ids.r4}/depart-prevu`, null)).body.depart_prevu, null);
+  assert.strictEqual((await appel('autre', 'GET', `/chsld/places-synthese?etablissement_id=${ids.c}`)).status, 403);
+});
+
+test('Place libérée : le responsable est prévenu une seule fois s’il existe des demandes compatibles', async () => {
+  const { transaction: tx } = require('../src/db'); const { changerEtat } = require('../src/regles');
+  await tx(pool, (c) => changerEtat(c, pool, null, ids.lit, 'reserve', {}));
+  await tx(pool, (c) => changerEtat(c, pool, null, ids.lit, 'libre', {}));
+  const P = require('../src/places-chsld');
+  assert.strictEqual(await P.notifierPlacesLiberees(pool), 1);
+  assert.strictEqual(await P.notifierPlacesLiberees(pool), 0, 'une seule notification par libération');
+  const n = (await pool.query("SELECT message FROM notifications WHERE etablissement_id = $1 AND code = 'place_liberee' ORDER BY id DESC LIMIT 1", [ids.c])).rows[0];
+  assert.match(n.message, /REF-101/); assert.match(n.message, /règles officielles/);
+});
+
+test('Périmètre par unité : le personnel soignant affecté à une unité ne voit que ses résidents', async () => {
+  const soin = await compte('soin', 'equipe_soins', ids.c);
+  const avant = (await appel('soin', 'GET', `/chsld/residents?etablissement_id=${ids.c}`)).body.length;
+  await pool.query("INSERT INTO utilisateur_postes (utilisateur_id, etablissement_id, unite) VALUES ($1, $2, 'Unité inexistante')", [soin, ids.c]);
+  const apres = (await appel('soin', 'GET', `/chsld/residents?etablissement_id=${ids.c}`)).body;
+  assert.ok(apres.length <= avant); assert.ok(apres.every((x) => !x.lit), 'seulement les résidents sans lit hors de son unité');
+  assert.strictEqual((await appel('coord', 'GET', `/chsld/residents?etablissement_id=${ids.c}`)).body.length >= avant, true, 'la coordination voit tout');
+});

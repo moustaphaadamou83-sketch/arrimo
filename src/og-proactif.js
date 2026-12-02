@@ -64,6 +64,25 @@ async function proactif(pool, u, etabId) {
     const mv = await require('./mouvements').liste(pool, u, etabId).catch(() => null);
     const vis = (await pool.query(`SELECT v.statut, v.souhaitee_le, v.cree_le, r.statut AS resident_statut FROM demandes_visite v JOIN residents r ON r.id = v.resident_id
       WHERE v.etablissement_id = $1 AND v.statut IN ('demandee', 'acceptee', 'alternative_proposee') AND v.souhaitee_le > now() - interval '1 day'`, [etabId]).catch(() => ({ rows: [] }))).rows;
+    // Synthèse quotidienne de la direction et causes de retard (§17) : chiffres réels du jour, regroupés ; aucune interprétation clinique
+    if (mv && ['admin_etab', 'coordonnateur', 'gestionnaire'].includes(u.role)) {
+      const ps = await require('./places-chsld').synthese(pool, u, etabId).catch(() => null);
+      const auj = new Date().toISOString().slice(0, 10);
+      const visitesAuj = vis.filter((v) => v.statut === 'acceptee' && String(new Date(v.souhaitee_le).toISOString()).slice(0, 10) === auj).length;
+      const esc = (await pool.query(`SELECT count(*)::int n FROM suivis_alertes WHERE etablissement_id = $1 AND statut IN ('ouverte', 'accusee', 'en_action') AND escalade_niveau > 0`, [etabId]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
+      const ouverts = mv.dossiers.filter((x) => x.etat !== 'termine');
+      if (ps) ajouter('fait', 'bleu', T(L, `Synthèse du jour — places libres : ${ps.internes.libres} (réseau : ${ps.reseau.libres}) · demandes en attente : ${ps.demandes.length} · résidents hospitalisés : ${ouverts.filter((x) => x.type === 'chsld_hopital' && x.etat === 'en_cours').length} · retours attendus : ${ouverts.filter((x) => x.type === 'retour_hospitalisation').length} · visites aujourd’hui : ${visitesAuj} · dossiers à traiter : ${mv.compteurs.a_traiter} · escalades ouvertes : ${esc}.`,
+        `Today’s summary — free beds: ${ps.internes.libres} (network: ${ps.reseau.libres}) · requests waiting: ${ps.demandes.length} · residents in hospital: ${ouverts.filter((x) => x.type === 'chsld_hopital' && x.etat === 'en_cours').length} · expected returns: ${ouverts.filter((x) => x.type === 'retour_hospitalisation').length} · visits today: ${visitesAuj} · files to handle: ${mv.compteurs.a_traiter} · open escalations: ${esc}.`), 'mouvements');
+      // Causes de retard : dossiers ouverts depuis plus de 24 h, regroupés par établissement qui doit agir et par prochaine action
+      const lents = ouverts.filter((x) => Date.now() - new Date(x.maj_le).getTime() > 24 * 3600000 && x.agit && !x.prevision);
+      if (lents.length) {
+        const g = {}; for (const x of lents) { const k = `${x.agit} — ${x.prochaine_action}`; g[k] = (g[k] || 0) + 1; }
+        const top = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} (${n})`).join(' ; ');
+        ajouter('fait', 'orange', T(L, `Causes de retard (dossiers ouverts depuis plus de 24 h) : ${top}.`, `Causes of delay (files open for more than 24 h): ${top}.`), 'mouvements');
+      }
+      if (ps && ps.internes.libres && ps.demandes.some((d) => d.places_compatibles)) ajouter('fait', 'orange', T(L, `Places libres et demandes compatibles en attente : la plus ancienne (${ps.demandes.find((d) => d.places_compatibles).numero}) attend depuis ${ps.demandes.find((d) => d.places_compatibles).attente_jours} j. Proposition selon les règles officielles d’attribution.`,
+        `Free beds and compatible requests waiting: the oldest (${ps.demandes.find((d) => d.places_compatibles).numero}) has waited ${ps.demandes.find((d) => d.places_compatibles).attente_jours} days. Offer according to the official placement rules.`), 'bourse');
+    }
     if (mv) {
       const vieux = mv.dossiers.filter((x) => x.etat === 'a_traiter' && x.a_moi && Date.now() - new Date(x.maj_le).getTime() > 24 * 3600000);
       if (vieux.length) ajouter('fait', 'orange', T(L, `Dossiers à traiter par votre établissement depuis plus de 24 h : ${vieux.length} (le plus ancien : ${vieux[0].numero}, « ${vieux[0].prochaine_action} »).`,
@@ -80,6 +99,6 @@ async function proactif(pool, u, etabId) {
       `Visits scheduled while the resident is away (hospital, leave or transfer): ${conflits}. Reschedule with the family?`), 'agenda');
   }
   const ordre = { rouge: 0, orange: 1, bleu: 2, gris: 3, vert: 4 };
-  return { genere_le: new Date().toISOString(), points: points.sort((a, b) => ordre[a.niveau] - ordre[b.niveau]).slice(0, 6) };
+  return { genere_le: new Date().toISOString(), points: points.sort((a, b) => ordre[a.niveau] - ordre[b.niveau]).slice(0, 8) };
 }
 module.exports = { proactif };

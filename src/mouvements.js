@@ -133,6 +133,20 @@ async function liste(pool, u, etabId, q = {}) {
       ecran: 'c-residents', resident_id: r.resident_id });
   }
 
+  // 3 bis. Départs prévisionnels : une prévision avec son niveau de confirmation et ses conditions restantes
+  const prev = (await pool.query(`SELECT r.id AS resident_id, r.prenom, r.nom, r.reference, r.depart_prevu, ux.nom AS responsable
+    FROM residents r LEFT JOIN utilisateurs ux ON ux.id = (r.depart_prevu->>'responsable_id')::int
+    WHERE r.etablissement_id = $1 AND r.depart_prevu IS NOT NULL AND r.statut NOT IN ('sorti', 'transfere')`, [etabId])).rows;
+  const CONF = { envisage: T(L, 'envisagé', 'considered'), probable: T(L, 'probable', 'likely'), confirme: T(L, 'confirmé', 'confirmed') };
+  for (const r of prev) {
+    const p = r.depart_prevu || {};
+    dossiers.push({ cle: `depart_prevu:${r.resident_id}`, numero: r.reference, type: 'depart_definitif', sens: 'depart', statut: 'prevu', etat: 'en_cours', a_moi: true,
+      prochaine_action: T(L, `Départ prévisionnel (${CONF[p.confirmation] || p.confirmation}) : ${p.conditions ? `conditions restantes — ${p.conditions}` : 'confirmer ou annuler'}`, `Planned departure (${CONF[p.confirmation] || p.confirmation}): ${p.conditions ? `remaining conditions — ${p.conditions}` : 'confirm or cancel'}`),
+      agit: nomsEtab.get(etabId), personne: identite(r, true), origine: nomsEtab.get(etabId), destination: p.destination || null, motif: p.motif || null, urgence: null,
+      cree_le: p.maj_le || null, accepte_le: null, depart_reel: null, arrivee_reelle: null, prevu_le: p.le ? `${p.le}T12:00:00` : null, cree_par: r.responsable || null, maj_le: p.maj_le || new Date().toISOString(),
+      ecran: 'c-residents', resident_id: r.resident_id, prevision: true });
+  }
+
   // 4. Transports sans dossier ci-dessus (retour à domicile, autres) : le transport reste une étape, jamais un dossier en double
   const trs = (await pool.query(`SELECT d.id, d.numero, d.statut, d.motif_transport, d.origine_id, d.destination_id, d.destination_libelle, d.resident_ref, d.cree_le, d.modifie_le,
       d.pris_en_charge_le, d.arrivee_le, d.heure_souhaitee
