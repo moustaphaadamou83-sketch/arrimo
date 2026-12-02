@@ -431,6 +431,22 @@ async function architectureModules(h, v) {
       <div class="ligne">${[['nettoyage', 'Nettoyage'], ['verification', 'Vérification'], ['preparation', 'Préparation'], ['tache', 'Tâche']].map(([k, l]) => `<label class="lbl" for="hs-${k}">${l} (min)</label><input id="hs-${k}" type="number" min="1" max="1440" value="${r.heure.seuils_operations?.[k] ?? ''}" placeholder="pays" style="max-width:90px">`).join('')}</div>
       <p class="note">Seuils au-delà desquels Chrono et OG signalent un dépassement ; vide = valeur du profil de pays. Ce ne sont pas des normes cliniques.</p>
       <button class="btn pri" type="button" id="hs-enregistrer">Enregistrer l’heure et les seuils</button></details>` : ''}`);
+  // Grille d'escalade (2 déc. 2026) : responsables (rôles) et délais par type de situation ; mêmes règles que dans l'établissement
+  if (r.famille !== 'secours') {
+    const gr = await api('GET', `/hopitaux/${h.id}/escalades`).catch(() => null);
+    if (gr?.grille && Object.keys(gr.grille).length) {
+      const ROLES_E = { coordonnateur: 'Coordination', admin_etab: 'Direction', equipe_soins: 'Équipe de soins', entretien: 'Entretien', gestionnaire: 'Gestion du réseau' };
+      zone.insertAdjacentHTML('beforeend', `<details class="architecture-modules"><summary><b>Escalades (centre d’intervention)</b></summary>
+        <p class="note">Pour chaque type de situation : qui est responsable à chaque niveau et après combien de minutes sans réponse le niveau suivant est alerté. Une alerte consultée n’est jamais une résolution.</p>
+        ${Object.entries(gr.grille).map(([type, g]) => `<div class="esc-type" data-esc-type="${esc(type)}"><p><b>${esc(type)}</b>${g.configuree ? '' : ' <span class="note">(grille par défaut)</span>'}</p>
+          ${g.niveaux.map((n, i) => `<div class="ligne"><span class="note">Niveau ${i + 1}</span><select data-esc-role>${Object.entries(ROLES_E).map(([k, l]) => `<option value="${k}"${k === n.role ? ' selected' : ''}>${l}</option>`).join('')}</select>
+            <input type="number" min="1" max="1440" value="${n.delai_min}" data-esc-delai style="max-width:90px"> <span class="note">min</span></div>`).join('')}
+          <button class="btn" type="button" data-esc-enreg="${esc(type)}">Enregistrer « ${esc(type)} »</button></div>`).join('')}</details>`);
+      zone.querySelectorAll('[data-esc-enreg]').forEach((b) => { b.onclick = (ev) => { const bloc = b.closest('[data-esc-type]');
+        const niveaux = [...bloc.querySelectorAll('.ligne')].map((l) => ({ role: l.querySelector('[data-esc-role]').value, delai_min: Number(l.querySelector('[data-esc-delai]').value) }));
+        agir(ev.currentTarget, () => api('PUT', `/hopitaux/${h.id}/escalades`, { type: b.dataset.escEnreg, niveaux }), 'Grille d’escalade transmise à l’établissement.'); }; });
+    }
+  }
   $('#hs-enregistrer', zone)?.addEventListener('click', (ev) => { const seuils = {}; ['nettoyage', 'verification', 'preparation', 'tache'].forEach((k) => { const x = $(`#hs-${k}`, zone).value; if (x) seuils[k] = Number(x); });
     agir(ev.currentTarget, () => api('PUT', `/hopitaux/${h.id}/heure-seuils`, { fuseau: $('#hs-fuseau', zone).value.trim(), seuils_operations: seuils }), 'Heure locale et seuils transmis à l’établissement.'); });
   $('#am-offre', zone).onchange = (e) => { const o = r.offres.find((x) => x.id === e.target.value); $('#am-besoins', zone).textContent = o?.besoins_fr || ''; };

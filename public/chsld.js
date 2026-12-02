@@ -284,6 +284,7 @@
         <div class="panneau-c"><h3>${C('fiche.taches')}</h3>${f.taches.length ? `<ul class="liste-simple">${f.taches.map((x) => `<li>${C(`tache_type.${x.type}`)} · ${esc(x.titre)} · ${esc(t(`chsld.tache_statut.${x.statut}`))}</li>`).join('')}</ul>` : `<p class="note">${C('fiche.aucun')}</p>`}</div>
         <div class="panneau-c"><h3>${C('fiche.mouvements')}</h3>${f.mouvements.length ? `<ol class="ch-historique">${f.mouvements.map((m) => `<li><span class="note num">${esc(dateHeure(m.date))}</span> <b>${C(`mvt.${m.type}`)}</b>${m.de_lit || m.vers_lit ? ` · ${esc([m.de_lit, m.vers_lit].filter(Boolean).join(' → '))}` : ''}${m.autre_etablissement ? ` · ${esc(m.autre_etablissement)}` : ''}${m.detail ? `<div class="note">${esc(m.detail)}</div>` : ''}</li>`).join('')}</ol>` : `<p class="note">${C('fiche.aucun')}</p>`}</div>
       </div></div>`;
+    ongletsFiche(v, r, f);
     panneauEvaluations(v, r);
     $('#ch-retour').onclick = () => { etat.chResident = null; rafraichir(); };
     brancherRetour(v);
@@ -305,6 +306,49 @@
         [{ label: t('general.annuler') }, { label: t('general.enregistrer'), pri: true, run: async () => (await agir(null, () => api('POST', `/chsld/residents/${r.id}/messages`, { contact_id: k.id, categorie: $('#pm-cat').value, texte: $('#pm-txt').value }), t('chsld.portail.envoye'))) !== null || false }]); }; });
   }
   /** Portail des proches : accès par contact (inviter, révoquer) et fil des messages. */
+  /* Fiche résident en 7 onglets (refonte CHSLD, 2 déc. 2026) : les panneaux existants (mêmes boutons, mêmes actions) sont rangés par onglet ;
+     Chrono et Agenda reçoivent un panneau de lecture tiré des mêmes moteurs. Actions autorisées toujours visibles en tête. */
+  const ONGLETS_FICHE = ['general', 'sejour', 'mouvements', 'chrono', 'proches', 'agenda', 'historique'];
+  function ongletsFiche(v, r, f) {
+    const zone = v.querySelector(':scope > .deux'); if (!zone) return;
+    const titre = (p) => p.querySelector('h3')?.textContent.trim() || '';
+    const cible = (p) => { const x = titre(p);
+      if (x === t('chsld.fiche.identite')) return 'general'; if (x === t('chsld.fiche.hebergement') || x === t('chsld.fiche.taches')) return 'sejour';
+      if (x === t('chsld.fiche.coordinations')) return 'mouvements'; if (x === t('chsld.fiche.mouvements')) return 'historique';
+      return 'proches'; };
+    const parOnglet = Object.fromEntries(ONGLETS_FICHE.map((k) => [k, []]));
+    zone.querySelectorAll('.panneau-c').forEach((p) => parOnglet[cible(p)].push(p));
+    const maintenant = Date.now();
+    const dureeJ = (iso) => (iso ? Math.max(0, Math.floor((maintenant - new Date(iso).getTime()) / 86400000)) : null);
+    const chrono = document.createElement('div'); chrono.className = 'panneau-c';
+    chrono.innerHTML = `<h3>${C('onglets_fiche.chrono')}</h3><dl class="ch-dl">
+      <dt>${C('onglets_fiche.statut')}</dt><dd>${statutResident(r.statut_affiche || r.statut)}</dd>
+      <dt>${C('fiche.admis_le')}</dt><dd>${r.admis_le ? esc(dateHeure(r.admis_le)) : '—'}</dd>
+      <dt>${C('onglets_fiche.sejour')}</dt><dd>${r.admis_le ? esc(C('onglets_fiche.jours', { n: dureeJ(r.admis_le) })) : '—'}</dd>
+      <dt>${C('onglets_fiche.chambre')}</dt><dd>${f.lit ? `${esc(f.lit.chambre)} · ${esc(f.lit.code)}` : '—'}</dd>
+      <dt>${C('onglets_fiche.dernier_mvt')}</dt><dd>${f.mouvements?.[0] ? `${esc(dateHeure(f.mouvements[0].date))}` : '—'}</dd></dl>
+      <p class="note">${C('onglets_fiche.chrono_note')}</p><p><button type="button" class="btn" data-fiche-chrono>${C('onglets_fiche.ouvrir_chrono')}</button></p>`;
+    parOnglet.chrono.push(chrono);
+    const agenda = document.createElement('div'); agenda.className = 'panneau-c'; agenda.innerHTML = `<h3>${C('onglets_fiche.agenda')}</h3><p class="note">…</p>`;
+    parOnglet.agenda.push(agenda);
+    api('GET', `/chsld/agenda?etablissement_id=${ctx()}&debut=${new Date(maintenant - 30 * 86400000).toISOString()}&fin=${new Date(maintenant + 31 * 86400000).toISOString()}`).then((d) => {
+      const l = d.visites.filter((x) => x.resident_id === r.id);
+      agenda.innerHTML = `<h3>${C('onglets_fiche.agenda')}</h3>${l.length ? `<ul class="liste-simple">${l.map((x) => `<li>${esc(dateHeure(x.arrivee_le || x.prevue_le))} · <span class="donnee">${esc(x.visiteur || '—')}</span> · ${esc(C(`onglets_fiche.vst.${x.statut}`))}</li>`).join('')}</ul>` : `<p class="note">${C('onglets_fiche.aucune_visite')}</p>`}
+        <p><button type="button" class="btn" data-fiche-agenda>${C('onglets_fiche.ouvrir_agenda')}</button></p>`;
+      agenda.querySelector('[data-fiche-agenda]').onclick = () => allerA('agenda');
+    }).catch(() => { agenda.innerHTML = `<h3>${C('onglets_fiche.agenda')}</h3><p class="note">—</p>`; });
+    const actif = ONGLETS_FICHE.includes(etat.chFicheOnglet) ? etat.chFicheOnglet : 'general';
+    const nav = document.createElement('div'); nav.className = 'chips fiche-onglets'; nav.setAttribute('role', 'tablist');
+    nav.innerHTML = ONGLETS_FICHE.map((k) => `<button type="button" role="tab" class="chip" data-fiche-onglet="${k}" aria-pressed="${k === actif}">${C(`onglets_fiche.${k}`)}${parOnglet[k].length || ['chrono', 'agenda'].includes(k) ? '' : ' · 0'}</button>`).join('');
+    const corps = document.createElement('div'); corps.className = 'fiche-corps';
+    for (const k of ONGLETS_FICHE) { const sec = document.createElement('section'); sec.dataset.ficheSection = k; sec.hidden = k !== actif; sec.className = 'pile';
+      parOnglet[k].forEach((p) => sec.appendChild(p)); if (!parOnglet[k].length) sec.innerHTML = `<p class="note">${C('onglets_fiche.vide')}</p>`; corps.appendChild(sec); }
+    zone.replaceWith(nav, corps);
+    nav.querySelectorAll('[data-fiche-onglet]').forEach((b) => { b.onclick = () => { etat.chFicheOnglet = b.dataset.ficheOnglet;
+      nav.querySelectorAll('[data-fiche-onglet]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      corps.querySelectorAll('[data-fiche-section]').forEach((s) => { s.hidden = s.dataset.ficheSection !== b.dataset.ficheOnglet; }); }; });
+    chrono.querySelector('[data-fiche-chrono]').onclick = () => allerA('chrono');
+  }
   function panneauPortail(f, p, g) {
     const etatAcces = (a) => (a.revoque_le ? C('portail.revoque') : a.actif ? `${C('portail.actif')}${a.expire_le ? ` · ${C('portail.expire_le', { date: jour(a.expire_le) })}` : ''}` : C('portail.attente'));
     return `<div class="panneau-c"><h3>${C('portail.titre')}</h3><p class="note">${C('portail.intro')}</p>

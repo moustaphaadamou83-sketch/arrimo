@@ -95,6 +95,7 @@ window.ARRIMO_I18N.en = {
     cap_occupes: 'Occupied', cap_reserves: 'Reserved', cap_nettoyage: 'Cleaning', cap_non_confirmes: 'Empty, not confirmed', cap_operationnels: 'Operational', cap_indispo: 'Unavailable',
     cap_note: '{op} operational beds out of {vides} empty: {nc} empty beds have no recent confirmation. A planned discharge is still an occupied bed.', k_lits: 'Free beds', k_urgence: 'ER (stretchers occupied)', k_arrivees: 'Expected arrivals', k_prealertes: 'Active pre-alerts', k_porte: 'Ambulances at the door', k_transferts: 'Active transfers', q_niveau: 'Why are we at {niveau}?', k_places: 'Free places', k_departs: 'Expected departures', k_preparer: 'Rooms to prepare', k_taches: 'Priority tasks',  bandeau: 'Personal home', bonjour: 'Hello, {nom}' },
   messagerie: { titre: 'Arrimo Connect: internal messaging' },
+  agenda: { arrivee_qr: 'Visitor arrival recorded.' },
   onglets: { mouvements: 'Resident Movements', agenda: 'Family visits', proches: 'Family & Caregivers', 'entretien-accueil': 'Home', 'mes-taches': 'My tasks', flux: 'Flux', dsn: 'Health record',  visites: 'Visits', eviter: 'Prepare the call-out', crise: 'Crisis mode', donnees: 'Data', bourse: 'Exchange', 'transports-planifies': 'Scheduled transports', conges: 'Discharges', 'flux-domicile': 'Home', 'flux-autres': 'Other movements', 'flux-historique': 'History', 'urgence-statuts': 'Status and closures', chrono: 'Chrono', continuite: 'Trail', 
     patients: 'Patients', 
     vigilance: 'Alerts',
@@ -818,6 +819,7 @@ window.ARRIMO_I18N.en = {
   // Messages d'erreur du serveur, par code (src/erreurs.js)
   erreurs: {
     fuseau_invalide: 'Unknown time zone (example: America/Toronto).',
+    code_visite_invalide: 'Invalid or already used arrival code: record the arrival from the calendar.',
     agent_absent: '{nom} is absent today: the task stays in the role queue.',
     mission_lieu_requis: 'Enter the incident location (address or landmark, never a name).',
     mission_invalide: 'Invalid priority or category.',

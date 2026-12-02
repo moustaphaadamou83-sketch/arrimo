@@ -105,6 +105,15 @@ async function repondreAlternative(pool, p, id, b = {}) {
   await require('./regles').journaliser(pool, { etablissementId: p.etablissement_id, action: 'Portail des proches', detail: `visite ${n.id} · horaire alternatif ${accepter ? 'accepté' : 'décliné'}` });
   return n;
 }
+/** Code d'arrivée (QR) d'une visite confirmée : jeton aléatoire propre à la visite ; le QR ne contient ni nom ni donnée personnelle. */
+async function codeArrivee(pool, p, id, origine) {
+  const v = (await pool.query(`SELECT id, statut, souhaitee_le, qr_jeton FROM demandes_visite WHERE id = $1 AND resident_id = $2 AND contact_id = $3`, [id, p.resident_id, p.contact_id])).rows[0];
+  if (!v || v.statut !== 'acceptee') throw new ErreurHttp(409, 'visite_deja_traitee');
+  let jeton = v.qr_jeton;
+  if (!jeton) { jeton = require('node:crypto').randomBytes(16).toString('hex'); await pool.query('UPDATE demandes_visite SET qr_jeton = $2 WHERE id = $1 AND qr_jeton IS NULL', [v.id, jeton]); jeton = (await pool.query('SELECT qr_jeton FROM demandes_visite WHERE id = $1', [v.id])).rows[0].qr_jeton; }
+  const lien = `${origine}/?arrivee-visite=${v.id}.${jeton}`;
+  return { id: v.id, souhaitee_le: v.souhaitee_le, qr_svg: await require('qrcode').toString(lien, { type: 'svg', margin: 1, width: 220 }) };
+}
 async function journalVieProche(pool, p) {
   if (!(await reglages(pool, p.etablissement_id)).journal_vie || !p.autorisations.includes('hebergement')) return { actif: false, publications: [] };
   return { actif: true, publications: (await pool.query(`SELECT id, titre, texte, publie_le FROM journal_vie WHERE etablissement_id = $1 AND statut = 'publie' AND (resident_id IS NULL OR resident_id = $2) ORDER BY publie_le DESC LIMIT 30`, [p.etablissement_id, p.resident_id])).rows };
@@ -295,6 +304,7 @@ function brancherProche(api, pool, route, s) {
   api.get('/proches/creneaux', s, route((req) => creneauxProche(pool, req.proche)));
   api.post('/proches/visites/creneau', s, route((req) => reserverCreneau(pool, req.proche, req.body)));
   api.post('/proches/visites/:id/annuler', s, route((req) => annulerVisite(pool, req.proche, Number(req.params.id))));
+  api.get('/proches/visites/:id/code', s, route((req) => codeArrivee(pool, req.proche, Number(req.params.id), require('./environnement').urlPublique() || `${req.protocol}://${req.get('host')}`)));
   api.post('/proches/visites/:id/alternative', s, route((req) => repondreAlternative(pool, req.proche, Number(req.params.id), req.body)));
   api.get('/proches/journal-vie', s, route((req) => journalVieProche(pool, req.proche)));
   api.post('/proches/og', s, route((req) => og(pool, req.proche, req.body)));

@@ -193,6 +193,15 @@ function brancherSh(api, pool, route) {
     return { ok: true };
   }));
 
+  // Grille d'escalade (refonte CHSLD, 2 déc. 2026, §14) : mêmes règles que l'administration de l'établissement, réglées depuis SH ; journalisée
+  const gestionSh = (id) => ({ id: null, role: 'gestionnaire', gestionnaire: true, etabs: [id] });
+  api.get('/sh/etablissements/:code/escalades', sh(async (req) => { const e = await etabParCode(req.params.code); return require('./suivi-alertes').lireGrille(pool, gestionSh(e.id), { etablissement_id: e.id }); }));
+  api.put('/sh/etablissements/:code/escalades', sh(async (req) => {
+    const e = await etabParCode(req.params.code);
+    const r = await require('./suivi-alertes').enregistrerGrille(pool, gestionSh(e.id), { ...req.body, etablissement_id: e.id });
+    await journalAdmin(pool, systeme, 'Grille d’escalade modifiée', e.nom || req.params.code, `${req.body?.type} · ${parSh(req.body || {})}`, e.id);
+    return r;
+  }));
   api.put('/sh/etablissements/:code', sh(async (req) => {
     const b = req.body || {};
     const e = await etabParCode(req.params.code);

@@ -789,6 +789,17 @@ function creerAppSh(pool, { env = process.env } = {}) {
     return { famille, nav: REG.navDe(famille), seuils: conf.seuils || null, heure: conf.heure || null, desactives: Object.keys(conf.modules || {}).filter((k) => k.startsWith('sm:') && conf.modules[k] === false).map((k) => k.slice(3)),
       services_techniques: REG.SERVICES_TECHNIQUES, offres: REG.OFFRES };
   }));
+  // Grille d'escalade d'un établissement (2 déc. 2026) : lecture et modification depuis SH, journalisées des deux côtés
+  api.get('/hopitaux/:id/escalades', route(async (req) => {
+    const h = await hopital(entier(req.params.id)); if (!h.relie || TE.estSecours(h.type_etablissement)) return { grille: {} };
+    return appeler(cible(h.environnement), 'GET', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/escalades`);
+  }));
+  api.put('/hopitaux/:id/escalades', route(async (req) => {
+    const h = await hopital(entier(req.params.id)); if (!h.relie) throw new ErreurSh(409, 'Créez et reliez d’abord l’établissement dans son environnement.');
+    const r = await appeler(cible(h.environnement), 'PUT', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/escalades`, { type: req.body?.type, niveaux: req.body?.niveaux, par: req.u.email });
+    await journal(pool, req.u, 'Grille d’escalade modifiée', `${h.code_etab} · ${h.nom}`, `${req.body?.type} : ${(req.body?.niveaux || []).map((n) => `${n.role} ${n.delai_min} min`).join(' → ')}`);
+    return r;
+  }));
   // Heure locale et seuils Chrono d'un établissement (30 nov. 2026) : fuseau saisi (vide = automatique selon la position exacte) ; journalisé
   api.put('/hopitaux/:id/heure-seuils', route(async (req) => {
     const h = await hopital(entier(req.params.id));

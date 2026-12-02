@@ -2880,3 +2880,4 @@ ALTER TABLE demandes_visite ADD COLUMN IF NOT EXISTS visiteur_nom text CHECK (vi
 ALTER TABLE demandes_visite ADD COLUMN IF NOT EXISTS note text CHECK (note IS NULL OR length(note) <= 200);
 ALTER TABLE demandes_visite ADD COLUMN IF NOT EXISTS modifie_le timestamptz NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS demandes_visite_agenda ON demandes_visite (etablissement_id, souhaitee_le);
+ALTER TABLE demandes_visite ADD COLUMN IF NOT EXISTS qr_jeton text CHECK (qr_jeton IS NULL OR qr_jeton ~ '^[0-9a-f]{32}$');

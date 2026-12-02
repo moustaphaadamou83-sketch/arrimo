@@ -592,6 +592,10 @@ async function demarrer() {
   const defaut = etabs.find((e) => e.type_etablissement === 'hopital' && e.module_actif)
     || etabs.find((e) => e.module_actif && chsldAutorise(e)) || etabs.find(chsldAutorise) || etabs[0];
   etat.ctx = duLien || memoEtab?.id || defaut.id;
+  // Code d'arrivée d'un visiteur (QR du portail des proches) scanné par le personnel : arrivée enregistrée, puis l'agenda s'ouvre
+  { const q = new URLSearchParams(location.search).get('arrivee-visite'); const m = q && /^(\d+)\.([0-9a-f]{32})$/.exec(q);
+    if (m) { history.replaceState(null, '', location.pathname); api('POST', `/chsld/agenda/${m[1]}/action`, { action: 'arrivee', jeton: m[2] })
+      .then(() => { toast(t('agenda.arrivee_qr')); allerA('agenda'); }).catch((e) => toast(e.message, true)); } }
   window.ArrimoIdentite?.barre({ api, etablissement_id: etat.ctx });
   appliquerLangue();   // textes fixes au nom du type de l'établissement courant (RPA, RI, RTF…)
   majSelecteurCtx();

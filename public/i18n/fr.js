@@ -95,6 +95,7 @@ window.ARRIMO_I18N.fr = {
     cap_occupes: 'Occupés', cap_reserves: 'Réservés', cap_nettoyage: 'Nettoyage', cap_non_confirmes: 'Vides non confirmés', cap_operationnels: 'Opérationnels', cap_indispo: 'Indisponibles',
     cap_note: '{op} lits opérationnels sur {vides} vides : {nc} vides n’ont pas de confirmation récente. Une sortie prévue reste un lit occupé.', k_lits: 'Lits libres', k_urgence: 'Urgence (civières occupées)', k_arrivees: 'Arrivées prévues', k_prealertes: 'Préalertes actives', k_porte: 'Ambulances à la porte', k_transferts: 'Transferts actifs', q_niveau: 'Pourquoi sommes-nous en {niveau} ?', k_places: 'Places libres', k_departs: 'Départs prévus', k_preparer: 'Chambres à préparer', k_taches: 'Tâches prioritaires',  bandeau: 'Accueil personnalisé', bonjour: 'Bonjour, {nom}' },
   messagerie: { titre: 'Arrimo Connect : messagerie interne' },
+  agenda: { arrivee_qr: 'Arrivée du visiteur enregistrée.' },
   onglets: { mouvements: 'Mouvements', agenda: 'Visites des proches', proches: 'Proches', 'entretien-accueil': 'Accueil', 'mes-taches': 'Mes tâches', flux: 'Flux', dsn: 'Dossier santé',  visites: 'Visites', eviter: 'Préparer l’intervention', crise: 'Mode crise', donnees: 'Données', bourse: 'Bourse', 'transports-planifies': 'Transports planifiés', conges: 'Congés', 'flux-domicile': 'Domicile', 'flux-autres': 'Autres mouvements', 'flux-historique': 'Historique', 'urgence-statuts': 'Statuts et fermetures', chrono: 'Chrono', continuite: 'Sillage', 
     patients: 'Patients', 
     vigilance: 'Alertes',
@@ -818,6 +819,7 @@ window.ARRIMO_I18N.fr = {
   },
   erreurs: {
     fuseau_invalide: 'Fuseau horaire inconnu (exemple : America/Toronto).',
+    code_visite_invalide: 'Code d’arrivée invalide ou déjà utilisé : enregistrez l’arrivée depuis l’agenda.',
     agent_absent: '{nom} est en absence aujourd’hui : la tâche reste dans la file du rôle.',
     chambre_en_preparation: 'La chambre {code} est encore en préparation : terminez la tâche de préparation (onglet « Personnel et tâches » ou compte de l’entretien) ; la chambre est alors déclarée prête d’elle-même.',
     patient_non_nsa: 'Le patient du lit {code} n’est pas désigné NSA.',

@@ -52,6 +52,7 @@ const MESSAGES = {
   // requêtes
   parametre_invalide: 'Paramètre {nom} invalide.',
   fuseau_invalide: 'Fuseau horaire inconnu (exemple : America/Toronto).',
+  code_visite_invalide: 'Code d’arrivée invalide ou déjà utilisé : enregistrez l’arrivée depuis l’agenda.',
   agent_absent: '{nom} est en absence aujourd’hui : la tâche reste dans la file du rôle.',
   action_inconnue: 'Action inconnue.',
   date_invalide: 'Date invalide.',

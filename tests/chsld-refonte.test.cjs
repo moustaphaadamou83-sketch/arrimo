@@ -123,3 +123,25 @@ test('Proches : rôles, autorisations, compte au portail, visites prévues ; iso
   assert.strictEqual((await appel('autre', 'GET', `/chsld/proches?etablissement_id=${ids.c}`)).status, 403);
   assert.strictEqual((await appel('ent', 'GET', `/chsld/proches?etablissement_id=${ids.c}`)).status, 403);
 });
+
+test('Arrivée par QR : jeton propre à la visite, vérifié à temps constant ; un mauvais jeton est refusé', async () => {
+  const k = (await pool.query(`SELECT id FROM resident_contacts WHERE nom = 'Fictif' LIMIT 1`)).rows[0].id;
+  const v = (await pool.query(`INSERT INTO demandes_visite (etablissement_id, resident_id, contact_id, souhaitee_le, statut, qr_jeton) VALUES ($1, $2, $3, now() + interval '1 hour', 'acceptee', $4) RETURNING id`,
+    [ids.c, ids.r2, k, 'a'.repeat(32)])).rows[0].id;
+  assert.strictEqual((await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'arrivee', jeton: 'b'.repeat(32) })).status, 403);
+  assert.strictEqual((await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'annuler', jeton: 'a'.repeat(32) })).status, 403, 'le jeton ne sert qu’à l’arrivée');
+  const r = await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'arrivee', jeton: 'a'.repeat(32) });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.body.statut, 'en_cours');
+  assert.strictEqual((await appel('autre', 'POST', `/chsld/agenda/${v}/action`, { action: 'depart' })).status, 403, 'un autre établissement ne peut pas agir');
+});
+
+test('Escalades réglées depuis SH : même grille que l’établissement, validée et journalisée', async () => {
+  const S = require('../src/suivi-alertes');
+  const g = { id: null, role: 'gestionnaire', gestionnaire: true, etabs: [ids.c] };
+  const avant = await S.lireGrille(pool, g, { etablissement_id: ids.c });
+  const type = Object.keys(avant.grille)[0];
+  await assert.rejects(S.enregistrerGrille(pool, g, { etablissement_id: ids.c, type, niveaux: [{ role: 'inconnu', delai_min: 10 }] }));
+  const apres = await S.enregistrerGrille(pool, g, { etablissement_id: ids.c, type, niveaux: [{ role: 'coordonnateur', delai_min: 15 }, { role: 'admin_etab', delai_min: 30 }] });
+  assert.deepStrictEqual(apres.grille[type].niveaux.map((n) => [n.role, n.delai_min]), [['coordonnateur', 15], ['admin_etab', 30]]);
+  assert.strictEqual(apres.grille[type].configuree, true);
+});

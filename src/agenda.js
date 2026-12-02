@@ -50,6 +50,10 @@ async function agir(pool, u, visiteId, b = {}) {
   return transaction(pool, async (c) => {
     const v = (await c.query('SELECT * FROM demandes_visite WHERE id = $1 FOR UPDATE', [visiteId])).rows[0];
     if (!TRANSITIONS[a].includes(v.statut)) throw new ErreurHttp(409, 'visite_deja_traitee');
+    if (b.jeton !== undefined) {
+      const ok = typeof b.jeton === 'string' && v.qr_jeton && b.jeton.length === v.qr_jeton.length && require('node:crypto').timingSafeEqual(Buffer.from(b.jeton), Buffer.from(v.qr_jeton));
+      if (!ok || a !== 'arrivee') throw new ErreurHttp(403, 'code_visite_invalide');
+    }
     let sql; const p = [v.id, u.id || null];
     if (a === 'accepter') sql = `statut = 'acceptee', souhaitee_le = CASE WHEN statut = 'alternative_proposee' AND alternative_le IS NOT NULL THEN alternative_le ELSE souhaitee_le END, traite_par = $2, traite_le = now()`;
     else if (a === 'refuser') sql = "statut = 'refusee', traite_par = $2, traite_le = now()";
