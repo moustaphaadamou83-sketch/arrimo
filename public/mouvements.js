@@ -6,7 +6,7 @@
 (() => {
   const TXT = {
     fr: { titre: 'Mouvements · {etab}', intro: 'Admissions, transferts, hospitalisations, retours, sorties et départs : un seul endroit, la prochaine action toujours visible.',
-      demander: 'Demander un transfert', rechercher: 'Rechercher un nom ou un numéro', vues: { a_traiter: 'À traiter', arrivees: 'Arrivées', departs: 'Départs', en_cours: 'En cours', historique: 'Historique', tous: 'Tous' },
+      demander: 'Demander un transfert', csv: 'Exporter (CSV)', rechercher: 'Rechercher un nom ou un numéro', vues: { a_traiter: 'À traiter', arrivees: 'Arrivées', departs: 'Départs', en_cours: 'En cours', historique: 'Historique', tous: 'Tous' },
       types: { chsld_hopital: 'CHSLD → hôpital', admission_nsa: 'Hôpital → CHSLD (NSA)', inter_chsld: 'CHSLD → CHSLD', retour_hospitalisation: 'Retour d’hospitalisation', sortie_temporaire: 'Sortie temporaire', domicile: 'Retour à domicile', depart_definitif: 'Départ définitif', autre: 'Autre mouvement' },
       tous_types: 'Tous les types', aucune: 'Aucun dossier dans cette vue.', prochaine: 'Prochaine action', agit: 'À faire par', vous: 'votre établissement', cree: 'Créé', depart: 'Départ réel', arrivee: 'Arrivée réelle', prevu: 'Prévu', ouvrir: 'Ouvrir le dossier', transport: 'Transport', depuis: 'depuis {d}', a_moi: 'À vous',
       etats: { a_traiter: 'À traiter', en_cours: 'En cours', termine: 'Terminé' }, cree_par: 'par {n}',
@@ -18,7 +18,7 @@
       w_maj: 'dernière confirmation {h}', w_reco: 'OG recommande', w_services: 'Services : {s}', w_identite: 'J’ai vérifié l’identité du résident', w_transmettre: 'Transmettre la demande', w_ok: 'Demande transmise : suivez-la dans Mouvements.',
       w_choisir_res: 'Choisissez d’abord un résident.', w_choisir_dest: 'Choisissez une destination.', w_urg_etat: 'urgence : {e}', etats_urg: { ouvert: 'ouverte', capacite_limitee: 'capacité limitée', saturation: 'saturée', delestage: 'délestage' } },
     en: { titre: 'Resident Movements · {etab}', intro: 'Admissions, transfers, hospital stays, returns, leaves and departures: one place, the next action always visible.',
-      demander: 'Request a transfer', rechercher: 'Search a name or number', vues: { a_traiter: 'To handle', arrivees: 'Arrivals', departs: 'Departures', en_cours: 'In progress', historique: 'History', tous: 'All' },
+      demander: 'Request a transfer', csv: 'Export (CSV)', rechercher: 'Search a name or number', vues: { a_traiter: 'To handle', arrivees: 'Arrivals', departs: 'Departures', en_cours: 'In progress', historique: 'History', tous: 'All' },
       types: { chsld_hopital: 'Home → hospital', admission_nsa: 'Hospital → home (ALC)', inter_chsld: 'Home → home', retour_hospitalisation: 'Return from hospital', sortie_temporaire: 'Temporary leave', domicile: 'Return home', depart_definitif: 'Permanent departure', autre: 'Other movement' },
       tous_types: 'All types', aucune: 'No file in this view.', prochaine: 'Next action', agit: 'To be done by', vous: 'your facility', cree: 'Created', depart: 'Actual departure', arrivee: 'Actual arrival', prevu: 'Planned', ouvrir: 'Open the file', transport: 'Transport', depuis: 'for {d}', a_moi: 'Yours',
       etats: { a_traiter: 'To handle', en_cours: 'In progress', termine: 'Completed' }, cree_par: 'by {n}',
@@ -51,7 +51,7 @@
     const typesPresents = Object.keys(d.compteurs.types);
     const etabNom = (typeof etabCtx === 'function' ? etabCtx()?.nom : '') || '';
     v.innerHTML = `<div class="entete"><div><h2>${e(T('titre', { etab: etabNom }))}</h2><p>${e(T('intro'))}</p></div>
-        <div class="actions"><button type="button" class="btn pri" data-mvt-demander>${e(T('demander'))}</button></div></div>
+        <div class="actions"><button type="button" class="btn" data-mvt-csv>${e(T('csv'))}</button><button type="button" class="btn pri" data-mvt-demander>${e(T('demander'))}</button></div></div>
       <div class="mvt-vues" role="tablist">${['a_traiter', 'arrivees', 'departs', 'en_cours', 'historique', 'tous'].map((k) => `<button type="button" role="tab" class="chip" data-mvt-vue="${k}" aria-pressed="${etat.vue === k}">${e(T(`vues.${k}`))} <b class="num">${d.compteurs[k]}</b></button>`).join('')}</div>
       <div class="ligne mvt-filtres"><label class="sr-only" for="mvt-q">${e(T('rechercher'))}</label><input id="mvt-q" type="search" autocomplete="off" placeholder="${e(T('rechercher'))}" value="${e(etat.q)}">
         <select id="mvt-type" aria-label="${e(T('tous_types'))}"><option value="">${e(T('tous_types'))}</option>${typesPresents.map((k) => `<option value="${k}"${etat.type === k ? ' selected' : ''}>${e(T(`types.${k}`))} (${d.compteurs.types[k]})</option>`).join('')}</select></div>
@@ -60,6 +60,13 @@
     v.querySelector('#mvt-type').onchange = (ev) => { etat.type = ev.target.value; afficher(v, o); };
     const q = v.querySelector('#mvt-q'); q.oninput = () => { clearTimeout(q.t); q.t = setTimeout(() => { etat.q = q.value; afficher(v, o).then(() => { const n = v.querySelector('#mvt-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 300); };
     v.querySelector('[data-mvt-demander]').onclick = () => demanderTransfert(o);
+    // Rapport opérationnel : la vue affichée, en CSV (référence seulement ; aucune donnée clinique)
+    v.querySelector('[data-mvt-csv]').onclick = () => {
+      const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+      const lignes = [['numero', 'type', 'sens', 'etat', 'statut', 'reference', 'origine', 'destination', 'prochaine_action', 'a_faire_par', 'cree_le', 'depart_reel', 'arrivee_reelle', 'prevu_le'].join(';'),
+        ...vus.map((x) => [x.numero, T(`types.${x.type}`), x.sens, T(`etats.${x.etat}`), x.statut, x.personne?.reference, x.origine, x.destination, x.prochaine_action, x.agit, x.cree_le, x.depart_reel, x.arrivee_reelle, x.prevu_le].map(q).join(';'))];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = `mouvements-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
     v.querySelectorAll('[data-mvt-ouvrir]').forEach((b) => { b.onclick = () => {
       if (b.dataset.resident && window.etat) window.etat.chResident = Number(b.dataset.resident);
       o.ouvrir?.(b.dataset.mvtOuvrir);
