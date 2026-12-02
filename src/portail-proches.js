@@ -237,7 +237,7 @@ async function moi(pool, p) {
   const messages = (await pool.query(`SELECT id, sens, categorie, texte, cree_le, lu_le FROM messages_proches WHERE resident_id = $1 AND contact_id = $2 AND categorie = ANY($3) ORDER BY cree_le`,
     [p.resident_id, p.contact_id, p.autorisations])).rows;
   await pool.query(`UPDATE messages_proches SET lu_le = now() WHERE resident_id = $1 AND contact_id = $2 AND sens = 'etablissement' AND lu_le IS NULL AND categorie = ANY($3)`, [p.resident_id, p.contact_id, p.autorisations]);
-  const visites = p.autorisations.includes('rendez_vous') ? (await pool.query(`SELECT id, souhaitee_le, statut FROM demandes_visite WHERE resident_id = $1 AND contact_id = $2 ORDER BY souhaitee_le DESC LIMIT 20`, [p.resident_id, p.contact_id])).rows : null;
+  const visites = p.autorisations.includes('rendez_vous') ? (await pool.query(`SELECT id, souhaitee_le, statut, alternative_le, participants, arrivee_le, depart_le FROM demandes_visite WHERE resident_id = $1 AND contact_id = $2 ORDER BY souhaitee_le DESC LIMIT 20`, [p.resident_id, p.contact_id])).rows : null;
   const activites = (await pool.query(`SELECT id, titre, description, debut_le FROM activites_etab WHERE etablissement_id = $1 AND actif AND debut_le >= now() - interval '1 day' ORDER BY debut_le LIMIT 20`, [p.etablissement_id])).rows;
   return { proche: { prenom: p.prenom, nom: p.contact_nom, relation: p.relation, langue: p.langue }, resident: { prenom: p.r_prenom, initiale: `${String(p.r_nom).slice(0, 1)}.` },
     etablissement: { nom: p.etab_nom }, autorisations: p.autorisations, expire_le: p.expire_le, messages, nouveaux_messages: nouveaux, situation: etatResident, visites, activites };
@@ -260,7 +260,8 @@ async function demanderVisite(pool, p, b) {
   const le = new Date(b?.souhaitee_le);
   if (Number.isNaN(le.getTime()) || le <= new Date()) throw new ErreurHttp(400, 'date_invalide');
   return transaction(pool, async (c) => {
-    const v = (await c.query('INSERT INTO demandes_visite (etablissement_id, resident_id, contact_id, souhaitee_le) VALUES ($1, $2, $3, $4) RETURNING id, souhaitee_le, statut', [p.etablissement_id, p.resident_id, p.contact_id, le])).rows[0];
+    const participants = Math.min(Math.max(Number(b?.participants) || 1, 1), 6); const note = b?.note ? String(b.note).trim().slice(0, 200) : null;
+    const v = (await c.query('INSERT INTO demandes_visite (etablissement_id, resident_id, contact_id, souhaitee_le, participants, note) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, souhaitee_le, statut', [p.etablissement_id, p.resident_id, p.contact_id, le, participants, note])).rows[0];
     await journaliser(c, { etablissementId: p.etablissement_id, action: 'Portail des proches', detail: 'demande de visite' });
     return v;
   });

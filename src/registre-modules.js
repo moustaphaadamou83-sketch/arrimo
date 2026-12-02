@@ -98,6 +98,7 @@
       { id: 'residents', icone: 'users', fr: 'Résidents', en: 'Residents', sous: [
         sm('residents', 'c-residents', 'Résidents', 'Residents', { licence: 'residents' }),
         sm('admissions', 'c-admissions', 'Admissions', 'Admissions', { licence: 'residents' }),
+        sm('proches', 'proches', 'Proches', 'Family & Caregivers', { licence: 'residents', routes: ['/chsld/proches'] }),
         sm('taches', 'c-taches', 'Personnel et tâches', 'Staff and tasks', { licence: 'taches' })] },
       { id: 'bourse', icone: 'bed-double', fr: 'Bourse des places', en: 'Bed Availability', sous: [
         sm('bourse', 'bourse', 'Bourse des places', 'Bed Availability', { licence: 'bourse_places', routes: ['/bourse'] }),
@@ -123,6 +124,7 @@
         sm('mes_taches', 'mes-taches', 'Mes tâches', 'My tasks', { roles: [...PERSONNEL, 'entretien'] }),
         sm('nettoyage', 'nettoyage', 'Entretien', 'Housekeeping', { licence: 'entretien_chsld', roles: [...PERSONNEL, 'entretien'] })] },
       { id: 'agenda', icone: 'clock', fr: 'Agenda', en: 'Visit Calendar', sous: [
+        sm('agenda', 'agenda', 'Visites des proches', 'Family visits', { routes: ['/chsld/agenda'] }),
         sm('visites', 'visites', 'Visites des intervenants', 'Provider visits', { licence: 'visites_confirmees', routes: ['/visites'] })] },
       { id: 'pilotage', icone: 'chart-column', fr: 'Pilotage', en: 'Steering', sous: [
         sm('indicateurs', 'c-indicateurs', 'Indicateurs', 'Indicators', { licence: 'rapports' }),

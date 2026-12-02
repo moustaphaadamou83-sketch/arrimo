@@ -130,9 +130,9 @@
   /** Accueil du CHSLD : bloc « Mouvements » (compteurs cliquables, même liste que l'écran) et raccourcis vers les actions courantes. */
   const R = {
     fr: { titre: 'Mouvements et raccourcis', k_a_traiter: 'À traiter', k_arrivees: 'Arrivées attendues', k_hosp: 'Résidents hospitalisés', k_retours: 'Retours attendus', k_demandes: 'Demandes d’hébergement en cours', k_departs: 'Départs en cours',
-      r_resident: 'Rechercher un résident', r_transfert: 'Demander un transfert', r_place: 'Rechercher une place', r_bourse: 'Bourse des places', r_demandes: 'Demandes d’hébergement', r_mouvements: 'Mouvements', r_agenda: 'Agenda', r_chrono: 'Chrono' },
+      r_resident: 'Rechercher un résident', r_transfert: 'Demander un transfert', r_place: 'Rechercher une place', r_bourse: 'Bourse des places', r_demandes: 'Demandes d’hébergement', r_mouvements: 'Mouvements', r_agenda: 'Agenda', r_proches: 'Proches', r_chrono: 'Chrono' },
     en: { titre: 'Movements and shortcuts', k_a_traiter: 'To handle', k_arrivees: 'Expected arrivals', k_hosp: 'Residents in hospital', k_retours: 'Expected returns', k_demandes: 'Placement requests in progress', k_departs: 'Departures in progress',
-      r_resident: 'Find a resident', r_transfert: 'Request a transfer', r_place: 'Find a bed', r_bourse: 'Bed Availability', r_demandes: 'Placement requests', r_mouvements: 'Resident Movements', r_agenda: 'Visit Calendar', r_chrono: 'Chrono' } };
+      r_resident: 'Find a resident', r_transfert: 'Request a transfer', r_place: 'Find a bed', r_bourse: 'Bed Availability', r_demandes: 'Placement requests', r_mouvements: 'Resident Movements', r_agenda: 'Visit Calendar', r_proches: 'Family & Caregivers', r_chrono: 'Chrono' } };
   async function raccourcis(v, o) {
     const z = v.querySelector('.ds-accueil') || v; if (z.querySelector('.mvt-raccourcis')) return;
     const ecrans = (typeof etabCtx === 'function' ? etabCtx()?.ecrans : null) || [];
@@ -143,7 +143,7 @@
     const kpis = d ? [['k_a_traiter', d.compteurs.a_traiter, 'a_traiter', ''], ['k_arrivees', d.compteurs.arrivees, 'arrivees', ''],
       ['k_hosp', ouverts.filter((x) => x.type === 'chsld_hopital' && x.etat === 'en_cours').length, 'en_cours', 'chsld_hopital'], ['k_retours', ouverts.filter((x) => x.type === 'retour_hospitalisation').length, 'tous', 'retour_hospitalisation'],
       ['k_demandes', ouverts.filter((x) => x.type === 'admission_nsa').length, 'tous', 'admission_nsa'], ['k_departs', d.compteurs.departs, 'departs', '']] : [];
-    const liens = [['r_resident', 'c-residents'], ['r_transfert', '#transfert'], ['r_place', 'bourse'], ['r_demandes', 'c-demandes'], ['r_mouvements', 'mouvements'], ['r_agenda', 'visites'], ['r_chrono', 'chrono']]
+    const liens = [['r_resident', 'c-residents'], ['r_transfert', '#transfert'], ['r_place', 'bourse'], ['r_demandes', 'c-demandes'], ['r_mouvements', 'mouvements'], ['r_agenda', 'agenda'], ['r_proches', 'proches'], ['r_chrono', 'chrono']]
       .filter(([, x]) => x === '#transfert' ? peut('mouvements') : peut(x));
     const bloc = document.createElement('section'); bloc.className = 'panneau-c mvt-raccourcis';
     bloc.innerHTML = `<h3>${e(K('titre'))}</h3>${kpis.length ? `<div class="mvt-kpis">${kpis.map(([k, n, vue, type]) => `<button type="button" class="mvt-kpi${n && ['k_a_traiter', 'k_retours'].includes(k) ? ' alerte' : ''}" data-r-vue="${vue}" data-r-type="${type}"><b class="num">${n}</b><span>${e(K(k))}</span></button>`).join('')}</div>` : ''}

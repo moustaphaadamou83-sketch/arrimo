@@ -88,3 +88,38 @@ test('Destinations : la plus proche d’abord, capacité déclarée distincte de
   r = await appel('coord', 'GET', `/chsld/destinations?etablissement_id=${ids.c}&type=chsld`);
   assert.ok(r.body.destinations.every((x) => x.id !== ids.c));
 });
+
+test('Agenda : demande du portail confirmée, autre horaire, arrivée et départ réels (durée), visite spontanée ; isolement', async () => {
+  const k = (await pool.query(`INSERT INTO resident_contacts (resident_id, prenom, nom, relation, telephone, autorisations) VALUES ($1, 'Proche', 'Fictif', 'fille', '555-0100', '{rendez_vous}') RETURNING id`, [ids.r2])).rows[0].id;
+  const demain = new Date(Date.now() + 86400000);
+  const v = (await pool.query('INSERT INTO demandes_visite (etablissement_id, resident_id, contact_id, souhaitee_le, participants) VALUES ($1, $2, $3, $4, 2) RETURNING id', [ids.c, ids.r2, k, demain])).rows[0].id;
+  let r = await appel('coord', 'GET', `/chsld/agenda?etablissement_id=${ids.c}`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.compteurs.en_attente, 1);
+  assert.strictEqual((await appel('autre', 'GET', `/chsld/agenda?etablissement_id=${ids.c}`)).status, 403);
+  assert.strictEqual((await appel('ent', 'GET', `/chsld/agenda?etablissement_id=${ids.c}`)).status, 403);
+  // Autre horaire dans le passé refusé ; puis proposé ; puis accepté par l'établissement (l'horaire retenu devient l'horaire prévu)
+  assert.strictEqual((await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'proposer', alternative_le: new Date(Date.now() - 3600000).toISOString() })).status, 400);
+  const alt = new Date(Date.now() + 2 * 86400000).toISOString();
+  assert.strictEqual((await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'proposer', alternative_le: alt })).body.statut, 'alternative_proposee');
+  r = await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'accepter' });
+  assert.strictEqual(r.body.statut, 'acceptee'); assert.strictEqual(new Date(r.body.souhaitee_le).toISOString(), alt);
+  assert.strictEqual((await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'depart' })).status, 409, 'départ impossible avant l’arrivée');
+  assert.strictEqual((await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'arrivee' })).body.statut, 'en_cours');
+  r = await appel('coord', 'POST', `/chsld/agenda/${v}/action`, { action: 'depart' });
+  assert.strictEqual(r.body.statut, 'terminee'); assert.ok(r.body.arrivee_le && r.body.depart_le);
+  // Visite spontanée : arrivée enregistrée tout de suite, sans contact
+  r = await appel('coord', 'POST', '/chsld/agenda/spontanee', { etablissement_id: ids.c, resident_id: ids.r2, visiteur_nom: 'Visiteur fictif', participants: 3 });
+  assert.strictEqual(r.body.statut, 'en_cours'); assert.strictEqual(r.body.spontanee, true);
+  assert.strictEqual((await appel('coord', 'POST', '/chsld/agenda/spontanee', { etablissement_id: ids.c, resident_id: ids.r2, visiteur_nom: '' })).status, 400);
+  // Journal : aucun nom de visiteur
+  const j = (await pool.query("SELECT string_agg(detail, ' ') d FROM journal WHERE etablissement_id = $1 AND action LIKE '%visit%'", [ids.c])).rows[0].d || '';
+  assert.doesNotMatch(j, /Fictif|Visiteur fictif/);
+});
+
+test('Proches : rôles, autorisations, compte au portail, visites prévues ; isolement et entretien refusés', async () => {
+  const r = await appel('coord', 'GET', `/chsld/proches?etablissement_id=${ids.c}`);
+  assert.strictEqual(r.status, 200);
+  const p = r.body.find((x) => x.nom === 'Fictif'); assert.ok(p); assert.strictEqual(p.portail, 'aucun'); assert.deepStrictEqual(p.autorisations, ['rendez_vous']);
+  assert.strictEqual((await appel('autre', 'GET', `/chsld/proches?etablissement_id=${ids.c}`)).status, 403);
+  assert.strictEqual((await appel('ent', 'GET', `/chsld/proches?etablissement_id=${ids.c}`)).status, 403);
+});

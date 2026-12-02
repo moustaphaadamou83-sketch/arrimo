@@ -91,8 +91,18 @@ async function reserverCreneau(pool, p, b) {
   });
 }
 async function annulerVisite(pool, p, id) {
-  const n = (await pool.query(`UPDATE demandes_visite SET statut = 'annulee', traite_le = now() WHERE id = $1 AND resident_id = $2 AND contact_id = $3 AND statut IN ('demandee', 'acceptee') AND souhaitee_le > now() RETURNING id, statut`, [id, p.resident_id, p.contact_id])).rows[0];
+  const n = (await pool.query(`UPDATE demandes_visite SET statut = 'annulee', traite_le = now() WHERE id = $1 AND resident_id = $2 AND contact_id = $3 AND statut IN ('demandee', 'acceptee', 'alternative_proposee') AND souhaitee_le > now() RETURNING id, statut`, [id, p.resident_id, p.contact_id])).rows[0];
   if (!n) throw new ErreurHttp(409, 'visite_deja_traitee');
+  return n;
+}
+/** Horaire alternatif proposé par l'établissement (agenda, 2 déc. 2026) : le proche l'accepte (visite confirmée) ou le décline (annulée). */
+async function repondreAlternative(pool, p, id, b = {}) {
+  const accepter = b.accepter === true;
+  const n = (await pool.query(`UPDATE demandes_visite SET statut = $4, souhaitee_le = CASE WHEN $4 = 'acceptee' THEN alternative_le ELSE souhaitee_le END, modifie_le = now()
+    WHERE id = $1 AND resident_id = $2 AND contact_id = $3 AND statut = 'alternative_proposee' AND alternative_le > now() RETURNING id, statut, souhaitee_le`,
+  [id, p.resident_id, p.contact_id, accepter ? 'acceptee' : 'annulee'])).rows[0];
+  if (!n) throw new ErreurHttp(409, 'visite_deja_traitee');
+  await require('./regles').journaliser(pool, { etablissementId: p.etablissement_id, action: 'Portail des proches', detail: `visite ${n.id} · horaire alternatif ${accepter ? 'accepté' : 'décliné'}` });
   return n;
 }
 async function journalVieProche(pool, p) {
@@ -285,6 +295,7 @@ function brancherProche(api, pool, route, s) {
   api.get('/proches/creneaux', s, route((req) => creneauxProche(pool, req.proche)));
   api.post('/proches/visites/creneau', s, route((req) => reserverCreneau(pool, req.proche, req.body)));
   api.post('/proches/visites/:id/annuler', s, route((req) => annulerVisite(pool, req.proche, Number(req.params.id))));
+  api.post('/proches/visites/:id/alternative', s, route((req) => repondreAlternative(pool, req.proche, Number(req.params.id), req.body)));
   api.get('/proches/journal-vie', s, route((req) => journalVieProche(pool, req.proche)));
   api.post('/proches/og', s, route((req) => og(pool, req.proche, req.body)));
 }

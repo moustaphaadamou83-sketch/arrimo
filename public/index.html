@@ -172,6 +172,8 @@
       <span class="onglets-groupe" data-type="chsld" aria-hidden="true" data-i18n="chsld.nav.coordination" hidden></span>
       <button role="tab" data-type="chsld" data-module="taches" data-v="c-taches" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-clipboard-check"/></svg><span data-i18n="chsld.nav.taches"></span></button>
       <button role="tab" data-type="chsld" data-module="reseau_chsld" data-v="c-reseau" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-network"/></svg><span data-i18n="chsld.nav.reseau"></span></button>
+      <button role="tab" data-type="chsld" data-v="proches" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-users"/></svg><span data-i18n="onglets.proches"></span></button>
+      <button role="tab" data-type="chsld" data-v="agenda" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-clock"/></svg><span data-i18n="onglets.agenda"></span></button>
       <button role="tab" data-type="chsld" data-v="mouvements" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-arrow-right-left"/></svg><span data-i18n="onglets.mouvements"></span></button>
       <button role="tab" data-type="chsld" data-module="hospitalisations" data-v="c-mouvements" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-ambulance"/></svg><span data-i18n="chsld.nav.mouvements"></span></button>
       <button role="tab" data-type="chsld" data-module="hospitalisations" data-v="continuite" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-arrow-right-left"/></svg><span data-i18n="onglets.continuite"></span></button>
@@ -205,6 +207,8 @@
     <section id="v-flux" hidden></section>
     <section id="v-entretien-accueil" hidden></section>
     <section id="v-mouvements" hidden></section>
+    <section id="v-agenda" hidden></section>
+    <section id="v-proches" hidden></section>
     <section id="v-mes-taches" hidden></section>
     <aside id="messagerie-panneau" class="messagerie-panneau" role="dialog" aria-modal="false" aria-labelledby="msg-titre" hidden></aside>
     <section id="v-reseau" hidden></section>
@@ -292,6 +296,7 @@
 <script src="tableaux.js"></script>
 <script src="identite.js"></script>
 <script src="mouvements.js"></script>
+<script src="agenda.js"></script>
 <script src="accueil.js"></script>
 <script src="mes-taches.js"></script>
 <script src="entretien.js"></script>

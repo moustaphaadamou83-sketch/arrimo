@@ -1403,3 +1403,12 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .mvt-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--bordure, #E2E8F0); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .mvt-kpi b { font-size: 1.6rem; } .mvt-kpi.alerte b { color: var(--critique, #DC2626); }
 .mvt-liens { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Agenda des visites (2 déc. 2026) */
+.ag-barre { gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.ag-grille { display: grid; gap: 6px; margin-bottom: 12px; } .ag-grille.ag-jour { grid-template-columns: 1fr; } .ag-grille.ag-semaine { grid-template-columns: repeat(7, minmax(0, 1fr)); } .ag-grille.ag-mois { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.ag-grille > .ag-jour { border: 1px solid var(--bordure, #E2E8F0); border-radius: 8px; padding: 6px; min-height: 70px; min-width: 0; }
+.ag-date { font-weight: 700; font-size: .85rem; margin-bottom: 4px; }
+.ag-ev { font-size: .8rem; border-left: 3px solid var(--secondaire, #159895); padding-left: 4px; margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-ev.st-en_cours { border-left-color: var(--info, #2563EB); } .ag-ev.st-demandee, .ag-ev.st-alternative_proposee { border-left-color: var(--attention, #F59E0B); }
+.alerte-txt { color: var(--critique, #DC2626); }
+@media (max-width: 700px) { .ag-grille.ag-semaine, .ag-grille.ag-mois { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -58,6 +58,27 @@ async function proactif(pool, u, etabId) {
   const conges = (await pool.query(`SELECT count(*)::int n FROM lits WHERE etablissement_id = $1 AND etat = 'occupe' AND conge_statut IN ('prevu', 'confirme', 'attente_transport')`, [etabId])).rows[0].n;
   if (conges) ajouter('prevision', 'bleu', T(L, `${conges} lit${conges > 1 ? 's' : ''} devrai${conges > 1 ? 'ent' : 't'} se libérer (départ planifié) : nettoyage à prévoir. Prévision seulement : un lit n’est libéré qu’au départ réel.`,
     `${conges} bed${conges > 1 ? 's' : ''} should be released (planned discharge): plan cleaning. Forecast only: a bed is released only at actual departure.`), entretien ? null : 'conges');
+  // Hébergement (refonte CHSLD, 2 déc. 2026) : anticipation fondée sur les mouvements et l'agenda réels ; prévision, jamais certitude
+  const typeEtab = (await pool.query('SELECT type_etablissement FROM etablissements WHERE id = $1', [etabId])).rows[0]?.type_etablissement;
+  if (!entretien && typeEtab && typeEtab !== 'hopital') {
+    const mv = await require('./mouvements').liste(pool, u, etabId).catch(() => null);
+    const vis = (await pool.query(`SELECT v.statut, v.souhaitee_le, v.cree_le, r.statut AS resident_statut FROM demandes_visite v JOIN residents r ON r.id = v.resident_id
+      WHERE v.etablissement_id = $1 AND v.statut IN ('demandee', 'acceptee', 'alternative_proposee') AND v.souhaitee_le > now() - interval '1 day'`, [etabId]).catch(() => ({ rows: [] }))).rows;
+    if (mv) {
+      const vieux = mv.dossiers.filter((x) => x.etat === 'a_traiter' && x.a_moi && Date.now() - new Date(x.maj_le).getTime() > 24 * 3600000);
+      if (vieux.length) ajouter('fait', 'orange', T(L, `Dossiers à traiter par votre établissement depuis plus de 24 h : ${vieux.length} (le plus ancien : ${vieux[0].numero}, « ${vieux[0].prochaine_action} »).`,
+        `Files waiting for your facility for more than 24 h: ${vieux.length} (oldest: ${vieux[0].numero}, “${vieux[0].prochaine_action}”).`), 'mouvements');
+      const horizons = [2, 6, 12, 24, 168].map((hh) => [hh, mv.dossiers.filter((x) => x.etat !== 'termine' && x.prevu_le && new Date(x.prevu_le) > new Date() && new Date(x.prevu_le) - Date.now() <= hh * 3600000).length
+        + vis.filter((v) => v.statut === 'acceptee' && new Date(v.souhaitee_le) > new Date() && new Date(v.souhaitee_le) - Date.now() <= hh * 3600000).length]);
+      if (horizons.some(([, n]) => n)) ajouter('prevision', 'bleu', T(L, `Événements prévus (arrivées, retours, visites) — 2 h : ${horizons[0][1]} · 6 h : ${horizons[1][1]} · 12 h : ${horizons[2][1]} · 24 h : ${horizons[3][1]} · 7 jours : ${horizons[4][1]}. Prévision : seuls les événements confirmés comptent.`,
+        `Planned events (arrivals, returns, visits) — 2 h: ${horizons[0][1]} · 6 h: ${horizons[1][1]} · 12 h: ${horizons[2][1]} · 24 h: ${horizons[3][1]} · 7 days: ${horizons[4][1]}. Forecast: only confirmed events count.`), 'mouvements');
+    }
+    const enAttente = vis.filter((v) => v.statut === 'demandee' && Date.now() - new Date(v.cree_le).getTime() > 24 * 3600000).length;
+    if (enAttente) ajouter('fait', 'orange', T(L, `Demandes de visite sans réponse depuis plus de 24 h : ${enAttente}.`, `Visit requests unanswered for more than 24 h: ${enAttente}.`), 'agenda');
+    const conflits = vis.filter((v) => ['acceptee', 'alternative_proposee'].includes(v.statut) && new Date(v.souhaitee_le) > new Date() && v.resident_statut !== 'present').length;
+    if (conflits) ajouter('fait', 'orange', T(L, `Visites prévues alors que le résident n’est pas présent (hospitalisé, absent ou en transfert) : ${conflits}. À reprogrammer avec la famille ?`,
+      `Visits scheduled while the resident is away (hospital, leave or transfer): ${conflits}. Reschedule with the family?`), 'agenda');
+  }
   const ordre = { rouge: 0, orange: 1, bleu: 2, gris: 3, vert: 4 };
   return { genere_le: new Date().toISOString(), points: points.sort((a, b) => ordre[a.niveau] - ordre[b.niveau]).slice(0, 6) };
 }
