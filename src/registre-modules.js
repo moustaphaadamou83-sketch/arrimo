@@ -206,6 +206,20 @@
       direction_coordination: P('admin_etab', 'Direction et coordination', 'Management and coordination', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']),
       soignant: P('equipe_soins', 'Personnel soignant', 'Care staff', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
       entretien: P('entretien', 'Entretien', 'Housekeeping', ['accueil', 'operations']),
+      // Profils métiers CHSLD / LTC (refonte du 2 déc. 2026) : mêmes rôles de base (droits des routes), modules visibles propres au métier.
+      // Termes anglais de l'Ontario. Aucun profil n'ouvre d'accès clinique : le DSN reste réservé à la démonstration (CLAUDE.md).
+      direction_soins: P('admin_etab', 'Direction des soins', 'Director of Nursing Care', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau']),
+      medecin: P('equipe_soins', 'Médecin', 'Physician', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'agenda']),
+      infirmiere_praticienne: P('equipe_soins', 'Infirmière praticienne', 'Nurse Practitioner', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'agenda']),
+      infirmier: P('equipe_soins', 'Infirmier', 'Registered Nurse', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      infirmier_auxiliaire: P('equipe_soins', 'Infirmier auxiliaire', 'Registered Practical Nurse', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      prepose: P('equipe_soins', 'Préposé aux bénéficiaires', 'Personal Support Worker', ['accueil', 'residents', 'operations', 'agenda']),
+      coordination_unite: P('coordonnateur', 'Coordonnateur d’unité', 'Unit coordinator', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      admissions: P('coordonnateur', 'Responsable des admissions', 'Admissions coordinator', ['accueil', 'residents', 'bourse', 'mouvements', 'chrono', 'agenda']),
+      reception: P('equipe_soins', 'Réception', 'Reception', ['accueil', 'residents', 'agenda']),
+      prevention_infections: P('equipe_soins', 'Prévention des infections', 'Infection prevention and control', ['accueil', 'residents', 'chrono', 'operations']),
+      administratif: P('coordonnateur', 'Personnel administratif', 'Administrative staff', ['accueil', 'residents', 'mouvements', 'agenda', 'pilotage']),
+      maintenance: P('entretien', 'Maintenance', 'Maintenance', ['accueil', 'operations']),
     },
   };
   /** Modèle du compte pour cette famille (null : pas de modèle, le rôle seul s'applique). */
