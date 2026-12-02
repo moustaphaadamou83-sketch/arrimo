@@ -591,7 +591,9 @@ async function demarrer() {
   const memoEtab = etabs.find((e) => e.id === memo && chsldAutorise(e));
   const defaut = etabs.find((e) => e.type_etablissement === 'hopital' && e.module_actif)
     || etabs.find((e) => e.module_actif && chsldAutorise(e)) || etabs.find(chsldAutorise) || etabs[0];
-  etat.ctx = duLien || memoEtab?.id || defaut.id;
+  // « Ouvrir Chrono dans un nouvel onglet » (addendum du cahier n° 3) : même session, même établissement (s'il est autorisé), même langue
+  const ctxLien = Number(new URLSearchParams(location.search).get('ctx'));
+  etat.ctx = (Number.isInteger(ctxLien) && etabs.some((e) => e.id === ctxLien) ? ctxLien : null) || duLien || memoEtab?.id || defaut.id;
   // Code d'arrivée d'un visiteur (QR du portail des proches) scanné par le personnel : arrivée enregistrée, puis l'agenda s'ouvre
   { const q = new URLSearchParams(location.search).get('arrivee-visite'); const m = q && /^(\d+)\.([0-9a-f]{32})$/.exec(q);
     if (m) { history.replaceState(null, '', location.pathname); api('POST', `/chsld/agenda/${m[1]}/action`, { action: 'arrivee', jeton: m[2] })
@@ -607,6 +609,7 @@ async function demarrer() {
   $('#b-notif').hidden = entretien;
   $('#b-recherche').hidden = entretien;
   if (entretien) etat.vue = 'entretien-accueil';
+  else if (new URLSearchParams(location.search).get('vue') === 'chrono' && (etabCtx()?.ecrans || []).includes('chrono')) etat.vue = 'chrono';
   document.querySelectorAll('#onglets button[data-v]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.v === etat.vue)));
   document.querySelectorAll('.contenu > section').forEach((sec) => { sec.hidden = sec.id !== `v-${etat.vue}`; });
   await rafraichir();

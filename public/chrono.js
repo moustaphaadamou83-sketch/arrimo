@@ -4,7 +4,7 @@
    La couleur n'est jamais seule : le nombre de minutes et le mot sont toujours écrits. */
 (() => {
   const K = (k, v) => esc(t(`chrono.${k}`, v));
-  const etatC = { mois: new Date().toISOString().slice(0, 7), minuteur: null, filtres: {} };
+  const etatC = { mois: new Date().toISOString().slice(0, 7), minuteur: null, filtres: {}, perimetre: new URLSearchParams(location.search).get('perimetre') };
   const paramsFiltres = (historique = false) => {
     const { heures_historique, ...filtres } = etatC.filtres;
     if (historique && heures_historique) filtres.heures_historique = heures_historique;
@@ -308,10 +308,29 @@
         .map(([k, v, n]) => `<tr><th>${K(k)}</th><td>${v == null ? K('u_inconnu') : `${v} %`}</td><td>${n}</td></tr>`).join('')}
       ${p.motifs_non_preparation.map((m) => `<tr><th>${K('t5_motif')} · ${esc(window.ArrimoVueTransferts.PREP[langue === 'en' ? 'en' : 'fr'].m[m.motif] || m.motif)}</th><td>${m.n}</td><td>—</td></tr>`).join('')}
     </tbody></table></div><p class="note">${K('t5_note')}</p></section>`);
+  /* Chrono régional (cahier n° 3 et addendum, 2 déc. 2026) : un sélecteur de périmètre (établissement, groupe, région, province) dans le
+     MÊME espace Chrono ; « Ouvrir dans un nouvel onglet » garde la session, l'établissement, la langue et les permissions. */
+  let perimetresC = null;
+  async function barrePerimetre(v) {
+    if (perimetresC === null) perimetresC = (await api('GET', '/chrono/regional/perimetres').catch(() => ({ niveaux: [] }))).niveaux || [];
+    const R = (k) => esc(t(`regional.${k}`));
+    const cle = (n) => `${n.niveau}:${n.id || n.code || ''}`;
+    const choix = perimetresC.length > 1 ? `<label class="lbl" for="chr-perimetre">${R('perimetre')}</label><select id="chr-perimetre">${perimetresC.map((n) => `<option value="${esc(cle(n))}"${cle(n) === (etatC.perimetre || 'etablissement:') ? ' selected' : ''}>${esc(n.niveau === 'etablissement' ? (etabCtx()?.nom || R('niveau.etablissement')) : n.niveau === 'tout' ? t('regional.niveau_tout') : `${t(`regional.niveau.${n.niveau}`)} · ${(document.documentElement.lang || '').startsWith('en') && n.nom_en ? n.nom_en : (n.nom || n.code)}`)}</option>`).join('')}</select>` : '';
+    v.insertAdjacentHTML('afterbegin', `<div class="ligne chr-perimetre">${choix}<button type="button" class="btn" id="chr-onglet">${R('ouvrir_onglet')}</button></div>`);
+    const s = v.querySelector('#chr-perimetre'); if (s) s.onchange = () => { etatC.perimetre = s.value; vueChrono(); };
+    v.querySelector('#chr-onglet').onclick = () => window.open(`${location.pathname}?vue=chrono&ctx=${etat.ctx}${etatC.perimetre && !etatC.perimetre.startsWith('etablissement') ? `&perimetre=${encodeURIComponent(etatC.perimetre)}` : ''}`, '_blank', 'noopener');
+  }
   async function vueChrono() {
     const v = $('#v-chrono');
+    // Niveau régional choisi : l'espace Chrono affiche la vue régionale (même moteur, données agrégées)
+    if (etatC.perimetre && !etatC.perimetre.startsWith('etablissement') && window.ArrimoChronoRegional) {
+      if (perimetresC === null) perimetresC = (await api('GET', '/chrono/regional/perimetres').catch(() => ({ niveaux: [] }))).niveaux || [];
+      const n = perimetresC.find((x) => `${x.niveau}:${x.id || x.code || ''}` === etatC.perimetre);
+      if (n) { await window.ArrimoChronoRegional.afficher(v, {}, n); await barrePerimetre(v); return; }
+      etatC.perimetre = null;
+    }
     const cur = sousPermis().includes(etatC.sous) ? etatC.sous : sousPermis()[0];
-    if (cur === 'ambulances') { await vueAmbulancesChrono(); v.insertAdjacentHTML('afterbegin', nav(cur)); return; }
+    if (cur === 'ambulances') { await vueAmbulancesChrono(); v.insertAdjacentHTML('afterbegin', nav(cur)); await barrePerimetre(v); return; }
     const d = await api('GET', `/chrono/universel?etablissement_id=${etat.ctx}`); if (!d) return;
     const r = d.resume; const tuileN = (k, x) => `<button type="button" class="tuile-c ds-kpi${x.rouge ? ' alerte' : ''}" data-sous-chrono="${k}"><span class="gros ds-kpi-val num">${x.total}</span><span class="note ds-kpi-lib">${K(`u_${k}`)}${x.rouge ? ` · ${K('u_rouge', { n: x.rouge })}` : ''}${x.orange ? ` · ${K('u_orange', { n: x.orange })}` : ''}</span></button>`;
     const patient = (x) => carteSejour(x);
@@ -342,6 +361,7 @@
     window.ArrimoDuree?.tic(); recolorer(v);
     clearInterval(etatC.recolore);
     etatC.recolore = setInterval(() => { if (etat.vue !== 'chrono') return clearInterval(etatC.recolore); recolorer($('#v-chrono')); }, 1000);
+    await barrePerimetre(v);
   }
 
   /* ---------- Vue générale : centre de supervision (27 nov. 2026) ----------

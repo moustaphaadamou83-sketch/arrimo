@@ -326,6 +326,41 @@ function brancherSh(api, pool, route) {
   }));
   // Régions et directions régionales (moteur commun, lot 0) : créées depuis SH, journalisées
   api.get('/sh/regions', sh(async (req) => require('./directions').regions(pool, req.query.pays)));
+  // Configuration territoriale (cahier n° 3, 2 déc. 2026) : activation de Chrono régional / provincial par région, groupes d'établissements,
+  // rattachement d'un établissement. Jamais d'accès nominatif automatique : le rattachement donne des vues AGRÉGÉES.
+  api.get('/sh/etablissements/:code/territoire', sh(async (req) => {
+    const e = await etabParCode(req.params.code);
+    const t = (await pool.query(`SELECT r.code AS region_code, r.nom AS region_nom, r.chrono_regional, r.chrono_provincial, g.code AS groupe_code, g.nom AS groupe_nom
+      FROM etablissements x LEFT JOIN regions r ON r.id = x.region_id LEFT JOIN groupes_ressources g ON g.id = x.groupe_id WHERE x.id = $1`, [e.id])).rows[0];
+    const regions = (await pool.query('SELECT code, nom, nom_en, chrono_regional, chrono_provincial FROM regions ORDER BY code')).rows;
+    const groupes = (await pool.query('SELECT g.code, g.nom, r.code AS region_code FROM groupes_ressources g LEFT JOIN regions r ON r.id = g.region_id ORDER BY g.nom')).rows;
+    return { ...t, regions, groupes };
+  }));
+  api.put('/sh/etablissements/:code/territoire', sh(async (req) => {
+    const e = await etabParCode(req.params.code); const b = req.body || {}; const detail = [];
+    if (b.region_code !== undefined) {
+      const r = b.region_code ? (await pool.query('SELECT id FROM regions WHERE code = $1', [String(b.region_code)])).rows[0] : { id: null };
+      if (!r) throw new ErreurHttp(400, 'region_inconnue');
+      await pool.query('UPDATE etablissements SET region_id = $2 WHERE id = $1', [e.id, r.id]); detail.push(`région ${b.region_code || 'retirée'}`);
+    }
+    if (b.groupe_code !== undefined) {
+      let gid = null;
+      if (b.groupe_code) {
+        const code = String(b.groupe_code).trim().toUpperCase(); if (!/^[A-Z0-9-]{2,20}$/.test(code)) throw new ErreurHttp(400, 'parametre_invalide', { nom: 'groupe_code' });
+        const nom = String(b.groupe_nom || code).trim().slice(0, 120);
+        gid = (await pool.query(`INSERT INTO groupes_ressources (code, nom, region_id) VALUES ($1, $2, (SELECT region_id FROM etablissements WHERE id = $3))
+          ON CONFLICT (code) DO UPDATE SET nom = CASE WHEN $4 THEN EXCLUDED.nom ELSE groupes_ressources.nom END RETURNING id`, [code, nom, e.id, !!b.groupe_nom])).rows[0].id;
+      }
+      await pool.query('UPDATE etablissements SET groupe_id = $2 WHERE id = $1', [e.id, gid]); detail.push(`groupe ${b.groupe_code || 'retiré'}`);
+    }
+    for (const k of ['chrono_regional', 'chrono_provincial']) if (typeof b[k] === 'boolean') {
+      const r = (await pool.query(`UPDATE regions SET ${k} = $2 WHERE id = (SELECT region_id FROM etablissements WHERE id = $1) RETURNING code`, [e.id, b[k]])).rows[0];
+      if (!r) throw new ErreurHttp(409, 'region_requise'); detail.push(`${k} ${b[k] ? 'activé' : 'désactivé'} (${r.code})`);
+    }
+    if (!detail.length) throw new ErreurHttp(400, 'rien_a_modifier');
+    await journalAdmin(pool, systeme, 'Territoire modifié', e.nom || req.params.code, `${detail.join(' · ')} · ${parSh(b)}`, e.id);
+    return { ok: true, detail };
+  }));
   api.post('/sh/directions-regionales', sh(async (req) => {
     const d = await require('./directions').creer(pool, req.body || {});
     await journalAdmin(pool, systeme, 'Direction régionale enregistrée', d.nom, `${d.code} · ${parSh(req.body || {})}`);

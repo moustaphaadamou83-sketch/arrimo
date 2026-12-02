@@ -388,7 +388,7 @@ function creerApp(pool, options = {}) {
   // Direction régionale (lot 0, 19 nov. 2026) : lecture de sa région seulement, jamais les lits, patients ni résidents
   api.use((req, res, next) => {
     if (req.utilisateur.role !== 'direction_regionale') return next();
-    const ok = (req.method === 'GET' && (['/moi', '/demandes', '/demandes/synthese', '/direction/region', '/regions', '/meteo', '/donnees', '/donnees.csv', '/sillage'].includes(req.path) || /^\/transferts-suivi\/(centrale|\d+)$/.test(req.path))) || req.path.startsWith('/moi/') || req.path.startsWith('/crise/')
+    const ok = (req.method === 'GET' && (['/moi', '/demandes', '/demandes/synthese', '/direction/region', '/regions', '/meteo', '/donnees', '/donnees.csv', '/sillage', '/chrono/regional', '/chrono/regional/perimetres'].includes(req.path) || /^\/transferts-suivi\/(centrale|\d+)$/.test(req.path))) || req.path.startsWith('/moi/') || req.path.startsWith('/crise/')
       || (req.method === 'POST' && req.path === '/deconnexion');
     return ok ? next() : next(new ErreurHttp(403, 'role_direction_regionale'));
   });
@@ -751,6 +751,7 @@ function creerApp(pool, options = {}) {
   // Refonte CHSLD (2 déc. 2026) : module unique Mouvements (lecture des moteurs existants) et recherche des destinations
   require('./agenda').brancher(api, pool, route, entier);
   require('./places-chsld').brancher(api, pool, route, entier);
+  require('./chrono-regional').brancher(api, pool, route);
   api.get('/chsld/mouvements', route((req) => require('./mouvements').liste(pool, req.utilisateur, E(req), req.query)));
   api.get('/chsld/destinations', route((req) => require('./destinations').rechercher(pool, req.utilisateur, E(req), req.query)));
   api.get('/chsld/hopitaux', route((req) => ch.listeHopitauxLiaison(pool, req.utilisateur, E(req))));

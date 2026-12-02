@@ -789,6 +789,12 @@ function creerAppSh(pool, { env = process.env } = {}) {
     return { famille, nav: REG.navDe(famille), seuils: conf.seuils || null, heure: conf.heure || null, desactives: Object.keys(conf.modules || {}).filter((k) => k.startsWith('sm:') && conf.modules[k] === false).map((k) => k.slice(3)),
       services_techniques: REG.SERVICES_TECHNIQUES, offres: REG.OFFRES };
   }));
+  // Territoire (cahier n° 3) : région, groupe, activation de Chrono régional / provincial
+  api.get('/hopitaux/:id/territoire', route(async (req) => { const h = await hopital(entier(req.params.id)); if (!h.relie) return null;
+    return appeler(cible(h.environnement), 'GET', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/territoire`); }));
+  api.put('/hopitaux/:id/territoire', route(async (req) => { const h = await hopital(entier(req.params.id)); if (!h.relie) throw new ErreurSh(409, 'Créez et reliez d’abord l’établissement dans son environnement.');
+    const r = await appeler(cible(h.environnement), 'PUT', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/territoire`, { ...req.body, par: req.u.email });
+    await journal(pool, req.u, 'Territoire modifié', `${h.code_etab} · ${h.nom}`, (r.detail || []).join(' · ')); return r; }));
   // Grille d'escalade d'un établissement (2 déc. 2026) : lecture et modification depuis SH, journalisées des deux côtés
   api.get('/hopitaux/:id/escalades', route(async (req) => {
     const h = await hopital(entier(req.params.id)); if (!h.relie || TE.estSecours(h.type_etablissement)) return { grille: {} };

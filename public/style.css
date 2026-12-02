@@ -1412,3 +1412,7 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .ag-ev.st-en_cours { border-left-color: var(--info, #2563EB); } .ag-ev.st-demandee, .ag-ev.st-alternative_proposee { border-left-color: var(--attention, #F59E0B); }
 .alerte-txt { color: var(--critique, #DC2626); }
 @media (max-width: 700px) { .ag-grille.ag-semaine, .ag-grille.ag-mois { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Chrono régional (2 déc. 2026) */
+.chr-perimetre { gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; } .chr-perimetre select { max-width: 360px; }
+.rg-sections { margin: 8px 0 12px; } .rg-carte { height: 380px; border-radius: 12px; overflow: hidden; margin: 10px 0 4px; }
+.mvt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 10px; }

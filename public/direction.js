@@ -2,15 +2,15 @@
    demandes en retard, établissements. Aucun lit, patient ni résident. */
 (() => {
   const TXT = {
-    fr: { sous: 'Direction régionale', sortir: 'Se déconnecter', o_donnees: 'Données', o_transferts: 'Transferts urgents', o_demandes: 'Demandes', o_region: 'Région', o_crise: 'Mode crise',
+    fr: { sous: 'Direction régionale', sortir: 'Se déconnecter', o_chrono: 'Chrono régional', o_donnees: 'Données', o_transferts: 'Transferts urgents', o_demandes: 'Demandes', o_region: 'Région', o_crise: 'Mode crise',
       centrale_vide: 'Aucun transfert urgent en cours.', attente: 'demandé il y a {n} min', retard: '{n} demandes en attente au-delà de leur échéance', circuit: 'Circuit', total: 'Total', en_retard: 'En retard',
       etablissements: 'Établissements', organisations: 'Organisations de secours', c: { transfert: 'Transferts', hebergement: 'Hébergement', transport: 'Transports', prealerte: 'Préalertes', mission_ccs: 'Missions CCS' } },
-    en: { sous: 'Regional directorate', sortir: 'Sign out', o_donnees: 'Data', o_transferts: 'Urgent transfers', o_demandes: 'Requests', o_region: 'Region', o_crise: 'Crisis mode',
+    en: { sous: 'Regional directorate', sortir: 'Sign out', o_chrono: 'Regional Chrono', o_donnees: 'Data', o_transferts: 'Urgent transfers', o_demandes: 'Requests', o_region: 'Region', o_crise: 'Crisis mode',
       centrale_vide: 'No urgent transfer in progress.', attente: 'requested {n} min ago', retard: '{n} requests waiting past their due time', circuit: 'Flow', total: 'Total', en_retard: 'Overdue',
       etablissements: 'Facilities', organisations: 'Emergency organizations', c: { transfert: 'Transfers', hebergement: 'Placement', transport: 'Transport', prealerte: 'Pre-alerts', mission_ccs: 'CCS missions' } },
   };
   const lire = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  let L = lire('arrimo-langue') === 'en' ? 'en' : 'fr'; const jeton = lire('arrimo-token'); let onglet = 'donnees';
+  let L = lire('arrimo-langue') === 'en' ? 'en' : 'fr'; const jeton = lire('arrimo-token'); let onglet = 'chrono';
   const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const T = (k, v = {}) => e(String(TXT[L][k]).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? m));
   async function api(methode, chemin, corps) {
@@ -22,9 +22,17 @@
     document.documentElement.lang = L === 'en' ? 'en-CA' : 'fr-CA';
     document.querySelectorAll('[data-dr-langue]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.drLangue === L)));
     document.getElementById('dr-sous').textContent = TXT[L].sous; document.getElementById('dr-sortir').textContent = TXT[L].sortir;
-    document.getElementById('dr-onglets').innerHTML = ['donnees', 'transferts', 'demandes', 'crise', 'region'].map((o) => `<button role="tab" type="button" data-dr-onglet="${o}" aria-selected="${o === onglet}">${T(`o_${o}`)}</button>`).join('');
+    document.getElementById('dr-onglets').innerHTML = ['chrono', 'donnees', 'transferts', 'demandes', 'crise', 'region'].map((o) => `<button role="tab" type="button" data-dr-onglet="${o}" aria-selected="${o === onglet}">${T(`o_${o}`)}</button>`).join('');
     const m = document.getElementById('dr-contenu');
     try {
+      if (onglet === 'chrono') {
+        // Chrono régional : même écran que dans l'application ; traduction par le système commun (fr.js, en.js)
+        const tr = (cle, vars) => { const v = cle.split('.').reduce((o, x) => o?.[x], window.ARRIMO_I18N?.[L]) ?? cle.split('.').reduce((o, x) => o?.[x], window.ARRIMO_I18N?.fr) ?? cle;
+          return typeof v === 'string' && vars ? window.ArrimoFormat?.remplir(L === 'en' ? 'en-CA' : 'fr-CA', v, vars) ?? v : v; };
+        const n = (await api('GET', '/chrono/regional/perimetres')).niveaux.find((x) => x.niveau === 'region');
+        if (!n) { m.innerHTML = `<p class="note">${T('o_chrono')} : —</p>`; return null; }
+        return window.ArrimoChronoRegional.afficher(m, { api, t: tr }, n);
+      }
       if (onglet === 'donnees') return window.ArrimoDonnees.afficher(m, { api, langue: L });
       if (onglet === 'crise') { const r = await api('GET', '/direction/region'); return window.ArrimoCrise.afficher(m, { api, langue: L, etablissements: r.etablissements.filter((x) => x.type_etablissement === 'chsld') }); }
       if (onglet === 'transferts') {

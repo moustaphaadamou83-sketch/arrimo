@@ -431,6 +431,25 @@ async function architectureModules(h, v) {
       <div class="ligne">${[['nettoyage', 'Nettoyage'], ['verification', 'Vérification'], ['preparation', 'Préparation'], ['tache', 'Tâche']].map(([k, l]) => `<label class="lbl" for="hs-${k}">${l} (min)</label><input id="hs-${k}" type="number" min="1" max="1440" value="${r.heure.seuils_operations?.[k] ?? ''}" placeholder="pays" style="max-width:90px">`).join('')}</div>
       <p class="note">Seuils au-delà desquels Chrono et OG signalent un dépassement ; vide = valeur du profil de pays. Ce ne sont pas des normes cliniques.</p>
       <button class="btn pri" type="button" id="hs-enregistrer">Enregistrer l’heure et les seuils</button></details>` : ''}`);
+  // Territoire (cahier n° 3, 2 déc. 2026) : région, groupe et activation de Chrono régional / provincial ; vues agrégées seulement
+  if (r.famille !== 'secours') {
+    const tr = await api('GET', `/hopitaux/${h.id}/territoire`).catch(() => null);
+    if (tr) {
+      zone.insertAdjacentHTML('beforeend', `<details class="architecture-modules"><summary><b>Territoire et Chrono régional</b></summary>
+        <p class="note">La région et le groupe donnent accès à des vues AGRÉGÉES de Chrono régional ; jamais à des données nominatives d’autres établissements.</p>
+        <div class="ligne"><label class="lbl" for="tr-region">Région sanitaire</label><select id="tr-region"><option value="">—</option>${tr.regions.map((x) => `<option value="${esc(x.code)}"${x.code === tr.region_code ? ' selected' : ''}>${esc(x.code)} · ${esc(x.nom)}${x.chrono_regional ? ' (Chrono régional actif)' : ''}</option>`).join('')}</select></div>
+        <div class="ligne"><label class="lbl" for="tr-groupe">Groupe (code)</label><input id="tr-groupe" maxlength="20" value="${esc(tr.groupe_code || '')}" placeholder="ex. GRP-EST" style="max-width:160px">
+          <label class="lbl" for="tr-groupe-nom">Nom du groupe</label><input id="tr-groupe-nom" maxlength="120" value="${esc(tr.groupe_nom || '')}" style="max-width:280px"></div>
+        <label class="case"><input type="checkbox" id="tr-reg"${tr.chrono_regional ? ' checked' : ''}> Activer Chrono régional pour cette région</label>
+        <label class="case"><input type="checkbox" id="tr-prov"${tr.chrono_provincial ? ' checked' : ''}> Activer Chrono provincial pour cette région</label>
+        <button class="btn pri" type="button" id="tr-enregistrer">Enregistrer le territoire</button></details>`);
+      $('#tr-enregistrer', zone).onclick = (ev) => agir(ev.currentTarget, async () => {
+        await api('PUT', `/hopitaux/${h.id}/territoire`, { region_code: $('#tr-region', zone).value, groupe_code: $('#tr-groupe', zone).value.trim(), groupe_nom: $('#tr-groupe-nom', zone).value.trim() || undefined });
+        if ($('#tr-region', zone).value) return api('PUT', `/hopitaux/${h.id}/territoire`, { chrono_regional: $('#tr-reg', zone).checked, chrono_provincial: $('#tr-prov', zone).checked });
+        return null;
+      }, 'Territoire transmis à l’environnement.');
+    }
+  }
   // Grille d'escalade (2 déc. 2026) : responsables (rôles) et délais par type de situation ; mêmes règles que dans l'établissement
   if (r.famille !== 'secours') {
     const gr = await api('GET', `/hopitaux/${h.id}/escalades`).catch(() => null);
