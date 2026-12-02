@@ -38,7 +38,7 @@
     categorie: { administratif: 'Administratif', hebergement: 'Hébergement', rendez_vous: 'Rendez-vous', mouvements: 'Mouvements (hospitalisation, retour)' },
     langue: { fr: 'Français', en: 'Anglais', autre: 'Autre' },
     acces: { fauteuil: 'Fauteuil roulant', deambulateur: 'Déambulateur', leve_personne: 'Lève-personne', lit_electrique: 'Lit électrique', malentendant: 'Malentendant', malvoyant: 'Malvoyant' },
-    actions: { liberer_place: 'Libérer la place conservée', resoudre: 'Résoudre', reserver: 'Réserver une place', arrivee: 'Confirmer l’arrivée', changer: 'Changer de chambre', absence: 'Absence temporaire', fin_absence: 'Retour d’absence', sortie: 'Fin d’hébergement',
+    actions: { demander_transfert: 'Demander un transfert', liberer_place: 'Libérer la place conservée', resoudre: 'Résoudre', reserver: 'Réserver une place', arrivee: 'Confirmer l’arrivée', changer: 'Changer de chambre', absence: 'Absence temporaire', fin_absence: 'Retour d’absence', sortie: 'Fin d’hébergement',
       hospitalisation: 'Départ vers l’hôpital', transfert: 'Demander un transfert vers un autre CHSLD', choisir_place: 'Choisir une place libre', aucune_place: 'Aucune place libre.',
       ok: 'Opération enregistrée.', motif: 'Motif', motif_domicile: 'Retour à domicile', motif_autre_milieu: 'Autre milieu de vie', motif_deces: 'Décès', motif_autre: 'Autre',
       hopital: 'Hôpital destinataire', identite_verifiee: 'J’ai vérifié l’identité du résident', motif_admin: 'Motif administratif (sans donnée clinique)', destination: 'CHSLD destinataire',

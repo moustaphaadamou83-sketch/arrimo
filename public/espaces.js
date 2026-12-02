@@ -9,7 +9,7 @@
   const REG = window.ArrimoRegistre;
   const hebergement = () => document.documentElement.dataset.typeEtab === 'chsld';
   const famille = () => (hebergement() ? 'hebergement' : 'hopital');
-  const versEspaces = (f) => (REG?.NAV?.[f] || []).map((m) => [m.id, m.icone, m.fr, m.en, m.sous.map((x) => x.v)]);
+  const versEspaces = (f) => (REG?.NAV?.[f] || []).map((m) => [m.id, m.icone, m.fr, m.en, m.sous.map((x) => x.v), m.sous.filter((x) => x.nav === false).map((x) => x.v)]);
   const PAR_FAMILLE = { hopital: versEspaces('hopital'), hebergement: versEspaces('hebergement') };
   // ESPACES suit la famille courante (lecture seule pour les tests et les raccourcis)
   let ESPACES = PAR_FAMILLE.hopital;
@@ -87,7 +87,9 @@
       const cpt = b.querySelector('.esp-compte'); const cv = total ? String(total) : ''; if (cpt && cpt.textContent !== cv) cpt.textContent = cv;
       // Module d'un seul écran : le module lui-même ouvre l'écran (pas de sous-onglet en double)
       b.classList.toggle('unique', vis.length === 1);
+      const horsMenu = ESPACES.find((x) => x[0] === cle)?.[5] || [];
       membres.forEach((v, j) => { for (const x of nav.querySelectorAll(`button[role="tab"][data-v="${v}"]`)) {
+        x.classList.toggle('hors-menu', horsMenu.includes(v));   // écran détaillé : joignable depuis son module, absent du menu
         x.style.order = modeAcc ? String(i * 100 + 1 + j) : ''; x.style.setProperty('--m-sous', `var(--m-${cle})`);
         x.classList.toggle('ferme-lateral', modeAcc && !ouvert);
       } });

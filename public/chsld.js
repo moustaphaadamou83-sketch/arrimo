@@ -152,6 +152,8 @@
           fx ? { code: 'k_prealertes', lib: A('k_prealertes'), val: fx.resume.prealertes_a_acquitter, aller: 'flux', ton: fx.resume.prealertes_a_acquitter ? 'alerte' : '' } : null,
           { code: 'k_taches', lib: A('k_taches'), val: a.taches.en_retard, aller: 'c-taches', ton: a.taches.en_retard ? 'alerte' : '' }],
         priorites: actions.slice(0, 3).map((x) => ({ texte: String(x).replace(/<[^>]+>/g, ''), niveau: 'vigilance' })), details: ancien });
+      // Refonte CHSLD (2 déc. 2026) : mouvements (compteurs cliquables) et raccourcis en tête de l'Accueil
+      await window.ArrimoMouvements?.raccourcis(v, window.optsFlux());
     }
     v.insertAdjacentHTML('beforeend', `<details class="panneau-c ch-communications" id="ch-comm"><summary><b><svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-mail"/></svg> ${esc(t('chsld.accueil.communications'))}</b></summary><div id="ch-comm-zone"></div></details>`);
     const comm = v.querySelector('#ch-comm'); comm.open = window.__chCommOuvert === true; comm.addEventListener('toggle', () => { window.__chCommOuvert = comm.open; });
@@ -252,6 +254,7 @@
     if (g && r.statut === 'preadmission' && !r.lit_id) actions.push(['reserver', 'reserver-place']);
     if (g && r.statut === 'preadmission' && r.lit_id) actions.push(['arrivee', 'arrivee']);
     if (g && r.statut === 'present') actions.push(['changer', 'changer-chambre'], ['transfert', 'transfert-chsld']);
+    if ((g || role() === 'equipe_soins') && r.statut === 'present' && window.ArrimoMouvements) actions.unshift(['demander_transfert', 'demander-transfert']);
     if ((g || role() === 'equipe_soins') && ['present', 'absent'].includes(r.statut)) actions.push(['hospitalisation', 'hospitalisation']);
     if ((g || role() === 'equipe_soins') && r.statut === 'present') actions.push(['absence', 'absence']);
     if ((g || role() === 'equipe_soins') && r.statut === 'absent') actions.push(['fin_absence', 'fin-absence']);
@@ -362,6 +365,7 @@
       [{ label: t('general.annuler') }, { label: t('general.confirmer'), pri: true, run: async () => (await agir(null, () => api('POST', `/chsld/residents/${r.id}/liberer-place`, { version: r.version, motif: $('#lp-motif').value }), ok)) !== null || false }]);
     if (a === 'sortie') return modale(t('chsld.actions.sortie'), sel('so-motif', C('actions.motif'), ['domicile', 'autre_milieu', 'deces', 'autre'].map((m) => [m, t(`chsld.actions.motif_${m}`)])),
       [{ label: t('general.annuler') }, { label: t('general.confirmer'), pri: true, run: async () => (await agir(null, () => api('POST', `/chsld/residents/${r.id}/sortie`, { version: r.version, motif: $('#so-motif').value }), ok)) !== null || false }]);
+    if (a === 'demander-transfert') return window.ArrimoMouvements.demanderTransfert(window.optsFlux(), r.id);
     if (a === 'hospitalisation' || a === 'transfert-chsld') {
       const hosp = a === 'hospitalisation';
       const res = hosp ? { chsld: [], hopitaux: await api('GET', `/chsld/hopitaux?etablissement_id=${ctx()}`).catch(() => []) }

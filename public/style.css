@@ -127,6 +127,11 @@
 :root[data-arrimo][data-design="v2"] .espace-btn[data-espace="patients"] { --m-espace: var(--m-patients); }
 :root[data-arrimo][data-design="v2"] .espace-btn[data-espace="transferts"] { --m-espace: var(--m-transferts); }
 :root[data-arrimo][data-design="v2"] .espace-btn[data-espace="capacites"] { --m-espace: var(--m-capacites); }
+/* Refonte CHSLD (2 déc. 2026) : couleurs des modules Bourse des places, Mouvements et Agenda (reprises des modules qu'ils regroupent) */
+:root { --m-bourse: var(--m-capacites); --m-mouvements: var(--m-transferts); --m-agenda: var(--m-departs); }
+:root[data-arrimo][data-design="v2"] .espace-btn[data-espace="bourse"] { --m-espace: var(--m-bourse); }
+:root[data-arrimo][data-design="v2"] .espace-btn[data-espace="mouvements"] { --m-espace: var(--m-mouvements); }
+:root[data-arrimo][data-design="v2"] .espace-btn[data-espace="agenda"] { --m-espace: var(--m-agenda); }
 :root[data-arrimo][data-design="v2"] .espace-btn[data-espace="urgences"] { --m-espace: var(--m-urgences); }
 :root[data-arrimo][data-design="v2"] .espace-btn[data-espace="operations"] { --m-espace: var(--m-operations); }
 :root[data-arrimo][data-design="v2"] .espace-btn[data-espace="pilotage"] { --m-espace: var(--m-pilotage); }
@@ -1384,3 +1389,17 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .id-heure b { font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) { .id-droite { align-items: flex-start; margin-left: 0; } }
 #nom-utilisateur { max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+/* Refonte CHSLD (2 déc. 2026) : écrans détaillés hors menu (joignables depuis Mouvements), affichés seulement lorsqu'ils sont ouverts */
+#onglets button.hors-menu:not([aria-selected="true"]) { display: none !important; }
+.mvt-vues { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mvt-filtres { gap: 8px; flex-wrap: wrap; margin-bottom: 10px; } .mvt-filtres input { flex: 1 1 240px; }
+.mvt-liste { display: grid; gap: 8px; }
+.mvt-carte { border-left: 5px solid var(--bordure, #E2E8F0); } .mvt-carte.etat-a_traiter { border-left-color: var(--attention, #F59E0B); } .mvt-carte.etat-en_cours { border-left-color: var(--info, #2563EB); }
+.mvt-prochaine { margin: 4px 0; }
+.w-res { display: grid; gap: 4px; margin: 6px 0; } .ligne-res { text-align: left; border: 1px solid var(--bordure, #E2E8F0); border-radius: 8px; padding: 6px 10px; background: transparent; color: inherit; cursor: pointer; }
+.ligne-res.choisi { border-color: var(--principal); box-shadow: 0 0 0 2px var(--principal) inset; }
+.w-dest { align-items: flex-start; border: 1px solid var(--bordure, #E2E8F0); border-radius: 8px; padding: 8px; margin: 4px 0; } .w-dest.reco { border-color: var(--principal); }
+.mvt-raccourcis .mvt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.mvt-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--bordure, #E2E8F0); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.mvt-kpi b { font-size: 1.6rem; } .mvt-kpi.alerte b { color: var(--critique, #DC2626); }
+.mvt-liens { display: flex; flex-wrap: wrap; gap: 8px; }

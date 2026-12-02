@@ -748,6 +748,9 @@ function creerApp(pool, options = {}) {
   api.post('/chsld/demandes/:id/transferer', route((req) => ch.transfererDemande(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   api.get('/chsld/reseau', route((req) => ch.reseau(pool, req.utilisateur, E(req))));
   // Hôpitaux destinataires : ceux qui ont activé la Liaison CHSLD (indépendant du module réseau inter-CHSLD)
+  // Refonte CHSLD (2 déc. 2026) : module unique Mouvements (lecture des moteurs existants) et recherche des destinations
+  api.get('/chsld/mouvements', route((req) => require('./mouvements').liste(pool, req.utilisateur, E(req), req.query)));
+  api.get('/chsld/destinations', route((req) => require('./destinations').rechercher(pool, req.utilisateur, E(req), req.query)));
   api.get('/chsld/hopitaux', route((req) => ch.listeHopitauxLiaison(pool, req.utilisateur, E(req))));
   // Module hospitalier Liaison CHSLD : arrivées, accueil, hospitalisations et retours, historique
   api.get('/liaison-chsld', route((req) => require('./liaison-chsld').vue(pool, req.utilisateur, E(req))));

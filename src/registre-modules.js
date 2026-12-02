@@ -45,7 +45,7 @@
    * null (socle inclus), roles = rôles autorisés (absent = PERSONNEL), routes = préfixes d'API dont il est l'emplacement principal.
    * fr/en = intitulé du sous-menu (seul intitulé affiché : aucun texte en dur ailleurs).
    */
-  const sm = (id, v, fr, en, o = {}) => ({ id, v, fr, en, licence: null, roles: PERSONNEL, routes: [], ...o });
+  const sm = (id, v, fr, en, o = {}) => ({ id, v, fr, en, licence: null, roles: PERSONNEL, routes: [], nav: true, ...o });
 
   const NAV = {
     hopital: [
@@ -89,38 +89,41 @@
         sm('parametres', 'params', 'Paramètres', 'Settings', { roles: RESPONSABLES }), sm('admin', 'admin', 'Administration', 'Administration', { roles: ADMIN }),
         sm('journal', 'journal', 'Journal', 'Activity log', { roles: RESPONSABLES }), sm('support', 'support', 'Assistance', 'Support')] },
     ],
+    // Refonte CHSLD / LTC (2 déc. 2026) : un CHSLD n'est pas un hôpital. Onze modules ; Départs et Transferts réunis dans Mouvements
+    // (les types deviennent des filtres) ; Capacités devient la Bourse des places ; Alertes rejoint Chrono (centre d'intervention) ;
+    // Agenda pour les visites. Les écrans détaillés existants restent autorisés et joignables depuis Mouvements (nav: false = hors menu),
+    // avec leurs routes : aucune fonctionnalité ni intégration retirée. Les anciennes clés SH restent reconnues (ALIAS_SH).
     hebergement: [
       { id: 'accueil', icone: 'house', fr: 'Accueil', en: 'Home', sous: [sm('accueil', 'c-accueil', 'Accueil', 'Home'), sm('accueil_entretien', 'entretien-accueil', 'Accueil', 'Home', { roles: ['entretien'] })] },
       { id: 'residents', icone: 'users', fr: 'Résidents', en: 'Residents', sous: [
         sm('residents', 'c-residents', 'Résidents', 'Residents', { licence: 'residents' }),
         sm('admissions', 'c-admissions', 'Admissions', 'Admissions', { licence: 'residents' }),
-        // Déplacés depuis Opérations (28 nov. 2026) : la coordination les garde
-        sm('taches', 'c-taches', 'Personnel et tâches', 'Staff and tasks', { licence: 'taches' }),
-        sm('visites', 'visites', 'Visites confirmées', 'Confirmed visits', { licence: 'visites_confirmees', routes: ['/visites'] })] },
-      { id: 'capacites', icone: 'bed-double', fr: 'Capacités', en: 'Capacity', sous: [
-        sm('places', 'c-chambres', 'Chambres et places', 'Rooms and places', { licence: 'chambres' }),
-        sm('bourse', 'bourse', 'Bourse des places', 'Placement exchange', { licence: 'bourse_places', routes: ['/bourse'] })] },
-      // Départs : sorties et fins d'hébergement ; une hospitalisation temporaire n'est jamais un départ (place conservée)
-      { id: 'departs', icone: 'log-out', fr: 'Départs', en: 'Departures', sous: [sm('departs', 'c-departs', 'Départs', 'Departures', { licence: 'residents' })] },
-      { id: 'transferts', icone: 'arrow-right-left', fr: 'Transferts', en: 'Transfers', sous: [
-        sm('flux', 'flux', 'Flux', 'Flows', { routes: ['/arrimo-flux'] }),
-        sm('demandes', 'c-demandes', 'Demandes d’hébergement', 'Placement requests', { licence: 'demandes_hebergement' }),
-        sm('interhebergement', 'c-reseau', 'Inter-hébergement', 'Between residences', { licence: 'reseau_chsld' }),
-        // Fusion de « Transferts et hospitalisations » : hospitalisations et retours, avec filtres dédiés
-        sm('hopital_hebergement', 'c-mouvements', 'Hôpital et hébergement', 'Hospital and residence', { licence: 'hospitalisations' }),
-        sm('transports_planifies', 'transports-planifies', 'Transports planifiés', 'Scheduled transports', { licence: 'transport_planifie' }),
-        sm('domicile', 'flux-domicile', 'Domicile', 'Home'), sm('autres', 'flux-autres', 'Autres mouvements', 'Other movements'),
-        sm('historique', 'flux-historique', 'Historique', 'History', { routes: ['/arrimo-flux/historique'] })] },
+        sm('taches', 'c-taches', 'Personnel et tâches', 'Staff and tasks', { licence: 'taches' })] },
+      { id: 'bourse', icone: 'bed-double', fr: 'Bourse des places', en: 'Bed Availability', sous: [
+        sm('bourse', 'bourse', 'Bourse des places', 'Bed Availability', { licence: 'bourse_places', routes: ['/bourse'] }),
+        sm('places', 'c-chambres', 'Chambres et places', 'Rooms and beds', { licence: 'chambres' }),
+        sm('demandes', 'c-demandes', 'Demandes d’hébergement', 'Placement requests', { licence: 'demandes_hebergement' })] },
+      { id: 'mouvements', icone: 'arrow-right-left', fr: 'Mouvements', en: 'Resident Movements', sous: [
+        sm('mouvements', 'mouvements', 'Mouvements', 'Resident Movements', { routes: ['/chsld/mouvements'] }),
+        sm('flux', 'flux', 'Flux', 'Flows', { routes: ['/arrimo-flux'], nav: false }),
+        sm('hopital_hebergement', 'c-mouvements', 'Hôpital et hébergement', 'Hospital and residence', { licence: 'hospitalisations', nav: false }),
+        sm('interhebergement', 'c-reseau', 'Inter-hébergement', 'Between residences', { licence: 'reseau_chsld', nav: false }),
+        sm('departs', 'c-departs', 'Départs', 'Departures', { licence: 'residents', nav: false }),
+        sm('transports_planifies', 'transports-planifies', 'Transports', 'Transports', { licence: 'transport_planifie', nav: false }),
+        sm('domicile', 'flux-domicile', 'Domicile', 'Home', { nav: false }), sm('autres', 'flux-autres', 'Autres mouvements', 'Other movements', { nav: false }),
+        sm('historique', 'flux-historique', 'Historique', 'History', { routes: ['/arrimo-flux/historique'], nav: false })] },
       { id: 'urgences', icone: 'siren', fr: 'Urgences', en: 'Emergency', sous: [
-        // Secours 911 de l'hébergement : demandes de prise en charge ambulancière, interventions, départs vers l'hôpital, suivi autorisé.
-        // Intègre l'ancien « Avant l'appel » (préparation de l'intervention) : jamais une condition préalable à l'appel au 911.
+        // Secours 911 de l'hébergement : jamais une condition préalable à l'appel au 911 (intègre l'ancien « Avant l'appel »)
         sm('secours_911', 'c-urgences', 'Secours 911', '911 emergency', { licence: ['transport_ambulancier', 'eviter_transferts'], routes: ['/urgences-proches', '/eviter'] }),
         sm('crise', 'crise', 'Mode crise', 'Crisis mode', { licence: 'mode_crise', routes: ['/crise'], roles: RESPONSABLES })] },
-      { id: 'chrono', icone: 'timer', fr: 'Chrono', en: 'Chrono', sous: [sm('chrono', 'chrono', 'Chrono', 'Chrono', { licence: 'chrono' })] },
-      { id: 'alertes', icone: 'bell', fr: 'Alertes', en: 'Alerts', sous: [sm('alertes', 'c-alertes', 'Alertes', 'Alerts', { routes: ['/coordination/alertes'] })] },
+      { id: 'chrono', icone: 'timer', fr: 'Chrono', en: 'Chrono', sous: [
+        sm('chrono', 'chrono', 'Chrono', 'Chrono', { licence: 'chrono' }),
+        sm('alertes', 'c-alertes', 'Centre d’intervention', 'Intervention Center', { routes: ['/coordination/alertes'] })] },
       { id: 'operations', icone: 'spray-can', fr: 'Opérations', en: 'Operations', sous: [
         sm('mes_taches', 'mes-taches', 'Mes tâches', 'My tasks', { roles: [...PERSONNEL, 'entretien'] }),
         sm('nettoyage', 'nettoyage', 'Entretien', 'Housekeeping', { licence: 'entretien_chsld', roles: [...PERSONNEL, 'entretien'] })] },
+      { id: 'agenda', icone: 'clock', fr: 'Agenda', en: 'Visit Calendar', sous: [
+        sm('visites', 'visites', 'Visites des intervenants', 'Provider visits', { licence: 'visites_confirmees', routes: ['/visites'] })] },
       { id: 'pilotage', icone: 'chart-column', fr: 'Pilotage', en: 'Steering', sous: [
         sm('indicateurs', 'c-indicateurs', 'Indicateurs', 'Indicators', { licence: 'rapports' }),
         sm('donnees', 'donnees', 'Données', 'Data', { licence: 'donnees_regionales', routes: ['/donnees'] }),
@@ -198,8 +201,8 @@
       entretien: P('entretien', 'Entretien', 'Housekeeping', ['accueil', 'operations']),
     },
     hebergement: {
-      direction_coordination: P('admin_etab', 'Direction et coordination', 'Management and coordination', ['accueil', 'residents', 'capacites', 'departs', 'transferts', 'urgences', 'operations', 'chrono', 'alertes', 'pilotage', 'reseau', 'administration']),
-      soignant: P('equipe_soins', 'Personnel soignant', 'Care staff', ['accueil', 'residents', 'capacites', 'departs', 'transferts', 'urgences', 'operations', 'chrono', 'alertes']),
+      direction_coordination: P('admin_etab', 'Direction et coordination', 'Management and coordination', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']),
+      soignant: P('equipe_soins', 'Personnel soignant', 'Care staff', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
       entretien: P('entretien', 'Entretien', 'Housekeeping', ['accueil', 'operations']),
     },
   };
@@ -209,7 +212,19 @@
   /** Licence d'un sous-module : un code, ou une liste dont UN code suffit (fusion de deux anciens écrans). */
   const sousLicence = (etab, lic, licenceActive) => !lic || (Array.isArray(lic) ? lic.some((c) => licenceActive(etab, c)) : licenceActive(etab, lic));
   /** Le module de navigation (ou un sous-module) a-t-il été désactivé par SH ? */
-  const desactiveParSh = (etab, cle) => modulesDe(etab)[`sm:${cle}`] === false;
+  /**
+   * Anciennes clés SH de l'hébergement (avant la refonte du 2 déc. 2026) → clé actuelle : un module coupé hier reste coupé aujourd'hui.
+   * Une clé actuelle est désactivée si elle l'est elle-même OU si l'une de ses anciennes clés l'est.
+   */
+  const ALIAS_SH = {
+    bourse: ['capacites'], 'bourse.bourse': ['capacites.bourse'], 'bourse.places': ['capacites.places'], 'bourse.demandes': ['transferts.demandes'],
+    mouvements: ['transferts'], 'mouvements.mouvements': ['transferts.flux'], 'mouvements.flux': ['transferts.flux'],
+    'mouvements.hopital_hebergement': ['transferts.hopital_hebergement'], 'mouvements.interhebergement': ['transferts.interhebergement'],
+    'mouvements.departs': ['departs', 'departs.departs'], 'mouvements.transports_planifies': ['transferts.transports_planifies'],
+    'mouvements.domicile': ['transferts.domicile'], 'mouvements.autres': ['transferts.autres'], 'mouvements.historique': ['transferts.historique'],
+    'chrono.alertes': ['alertes', 'alertes.alertes'], 'agenda.visites': ['residents.visites'],
+  };
+  const desactiveParSh = (etab, cle) => { const m = modulesDe(etab); return m[`sm:${cle}`] === false || (ALIAS_SH[cle] || []).some((a) => m[`sm:${a}`] === false); };
 
   /**
    * Interface autorisée pour un établissement et un utilisateur : modules de navigation et sous-menus, dans l'ordre du registre.

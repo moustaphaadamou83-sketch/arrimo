@@ -38,7 +38,7 @@
     categorie: { administratif: 'Administrative', hebergement: 'Accommodation', rendez_vous: 'Appointments', mouvements: 'Movements (hospital stay, return)' },
     langue: { fr: 'French', en: 'English', autre: 'Other' },
     acces: { fauteuil: 'Wheelchair', deambulateur: 'Walker', leve_personne: 'Patient lift', lit_electrique: 'Electric bed', malentendant: 'Hard of hearing', malvoyant: 'Visually impaired' },
-    actions: { liberer_place: 'Release the held place', resoudre: 'Resolve', reserver: 'Reserve a place', arrivee: 'Confirm arrival', changer: 'Change room', absence: 'Temporary absence', fin_absence: 'Back from absence', sortie: 'End of stay',
+    actions: { demander_transfert: 'Request a transfer', liberer_place: 'Release the held place', resoudre: 'Resolve', reserver: 'Reserve a place', arrivee: 'Confirm arrival', changer: 'Change room', absence: 'Temporary absence', fin_absence: 'Back from absence', sortie: 'End of stay',
       hospitalisation: 'Departure to hospital', transfert: 'Request a transfer to another CHSLD', choisir_place: 'Choose an available place', aucune_place: 'No available place.',
       ok: 'Operation recorded.', motif: 'Reason', motif_domicile: 'Return home', motif_autre_milieu: 'Other living setting', motif_deces: 'Death', motif_autre: 'Other',
       hopital: 'Destination hospital', identite_verifiee: 'I verified the resident’s identity', motif_admin: 'Administrative reason (no clinical data)', destination: 'Destination CHSLD',
