@@ -56,7 +56,8 @@ test('Chrono : module principal du menu, huit sous-menus, un seul moteur (lectur
   // Registre universel (27 nov. 2026) : Chrono est un module principal (un seul sous-menu), hors d'Urgences, pour l'hôpital et l'hébergement
   const R = require('../src/registre-modules');
   for (const f of ['hopital', 'hebergement']) {
-    assert.deepStrictEqual(R.NAV[f].find((m) => m.id === 'chrono').sous.map((x) => x.v), ['chrono'], f);
+    // Refonte CHSLD (2 déc. 2026) : en hébergement, Chrono porte aussi le Centre d'intervention (ex-Alertes)
+    assert.deepStrictEqual(R.NAV[f].find((m) => m.id === 'chrono').sous.map((x) => x.v), f === 'hopital' ? ['chrono'] : ['chrono', 'c-alertes'], f);
     assert.ok(!R.NAV[f].find((m) => m.id === 'urgences').sous.some((x) => x.v === 'chrono'), `${f} : sorti d’Urgences`);
   }
   assert.match(lire('public/espaces.js'), /ArrimoRegistre/);
