@@ -159,6 +159,11 @@
 
   /* ---------- Panneau ---------- */
   let panneau = null;
+  function etatBouton() {
+    const b = document.querySelector('#b-og-voix'); if (!b) return;
+    b.classList.toggle('ogv-actif', !!lire().actif); b.classList.toggle('ogv-parle', !!enLecture && !pause);
+  }
+  setInterval(etatBouton, 400);
   function rendre() {
     if (!panneau || panneau.hidden) return;
     const p = lire(); const freq = [1, 2, 3, 5, 10, 15, 30];
@@ -211,10 +216,14 @@
   function bouton() {
     if (document.querySelector('#b-og-voix') || !document.querySelector('.barre-droite')) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'b-og-voix'; b.className = 'btn barre-btn icone'; b.title = T('titre'); b.setAttribute('aria-label', T('titre'));
-    b.innerHTML = '<svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-volume-2"/></svg>';
+    // Icône OG Voix : haut-parleur et trois barres d'égaliseur, animées pendant la lecture ; pastille quand la supervision est active
+    b.innerHTML = `<svg class="ic ogv-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9.5v5h3.2L11 18.6V5.4L6.2 9.5z" fill="currentColor" fill-opacity=".18"/>
+      <line class="ogv-b ogv-b1" x1="14.5" y1="10" x2="14.5" y2="14"/><line class="ogv-b ogv-b2" x1="18" y1="7.5" x2="18" y2="16.5"/><line class="ogv-b ogv-b3" x1="21.5" y1="9.5" x2="21.5" y2="14.5"/></svg><span class="ogv-point" aria-hidden="true"></span>`;
     b.onclick = ouvrir;
-    // Avec les autres boutons de la barre, juste avant les notifications (jamais sur le nom de l'utilisateur)
-    const ref = document.querySelector('#b-notif'); if (ref?.parentElement) ref.parentElement.insertBefore(b, ref); else document.querySelector('.barre-droite').append(b);
+    // Tout à droite de la barre, juste après le compte
+    const compte = document.querySelector('.barre-droite .menu-compte');
+    if (compte) compte.after(b); else document.querySelector('.barre-droite').append(b);
   }
   setInterval(bouton, 2000); setTimeout(bouton, 600);
   programmer();

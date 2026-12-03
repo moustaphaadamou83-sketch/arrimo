@@ -544,7 +544,7 @@ a.ct-carte:focus-visible { outline: 2px solid var(--secondaire); outline-offset:
 .rg-cap-form { flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; } .rg-cap-form select { min-width: 220px; max-width: 100%; }
 /* Barre supérieure à 1280–1500 px (contrôle visuel du 3 déc. 2026) : plus aucun défilement horizontal ni chevauchement, en français
    comme en anglais. L'ambiance passe au sélecteur compact ; la densité reste dans Paramètres ; nom et établissement abrégés (infobulle). */
-@media (max-width: 1500px) {
+@media (max-width: 1700px) {
   :root[data-design="v2"] body.nav-verticale .ambiance-seg { display: none; }
   :root[data-design="v2"] body.nav-verticale .barre-ambiance { display: inline-flex !important; }
   :root[data-design="v2"] body.nav-verticale .barre-densite { display: none !important; }
@@ -584,3 +584,15 @@ body.chrono-autonome .barre-in { flex-wrap: nowrap; gap: 12px; }
 body.chrono-autonome .barre-droite { flex: 0 1 auto; min-width: 0; }
 body.chrono-autonome #b-nav, body.chrono-autonome #b-replier-nav { display: none !important; }
 body.chrono-autonome #ecran-app > * { grid-column: 1 / -1 !important; }
+/* OG Voix : bouton de la barre (haut-parleur + égaliseur animé pendant la lecture, pastille quand la supervision est active) */
+#b-og-voix { position: relative; }
+#b-og-voix .ogv-ic { width: 20px; height: 20px; }
+#b-og-voix .ogv-b { transform-box: fill-box; transform-origin: center; }
+#b-og-voix.ogv-parle { color: var(--accent); }
+#b-og-voix.ogv-parle .ogv-b1 { animation: ogv-egal 0.9s ease-in-out infinite; }
+#b-og-voix.ogv-parle .ogv-b2 { animation: ogv-egal 0.9s ease-in-out 0.15s infinite; }
+#b-og-voix.ogv-parle .ogv-b3 { animation: ogv-egal 0.9s ease-in-out 0.3s infinite; }
+@keyframes ogv-egal { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1.15); } }
+#b-og-voix .ogv-point { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--succes); box-shadow: 0 0 0 2px var(--carte); display: none; }
+#b-og-voix.ogv-actif .ogv-point { display: block; }
+@media (prefers-reduced-motion: reduce) { #b-og-voix.ogv-parle .ogv-b { animation: none; } }
