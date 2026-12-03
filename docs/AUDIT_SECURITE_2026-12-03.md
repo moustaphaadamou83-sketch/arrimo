@@ -46,3 +46,16 @@ les sites en ligne ; aucun secret affiché.
 
 - Console SH en ligne : contient les contacts réels des clients ; couverte par ses suites de tests et le contrôle des en-têtes, pas par un parcours en ligne.
 - Test d'intrusion indépendant, évaluation Loi 25 et hébergement au Canada : toujours requis avant toute donnée réelle. Arrimo n'est pas déclaré conforme.
+
+## 5. Traité le 3 décembre au soir (accord de Moustafa : « on laisse Backblaze et on attaque tout le reste »)
+
+| # | État |
+|---|---|
+| S1 Backblaze | **Laissé pour plus tard**, à la demande de Moustafa. |
+| S2 Compte de la démo | **Réglé.** La démo publique tourne sous le compte système `arrimo-demo` (groupe des fichiers de `/opt/arrimo-demo`, surcharge systemd `compte-dedie.conf`, script de publication mis à jour) ; elle ne peut plus lire la configuration du site principal (vérifié). |
+| S4 Chiffrement des secrets | **Réglé** sur recette, démo et principal : une clé distincte par environnement (copie de chaque configuration avant modification). `db/chiffrer-secrets.js` chiffre les secrets déjà stockés (aucun n'était en clair) ; les nouveaux le sont automatiquement. |
+| S9 Bases | **Réglé.** 354 copies de test et de vérification supprimées (la plus récente de chaque restauration est gardée) ; droit de connexion retiré à `PUBLIC` sur toutes les bases d'Arrimo, accordé explicitement aux rôles des services ; services redémarrés et vérifiés. Bases des autres projets non touchées. |
+| S11 SSH et mises à jour | **Réglé** : `X11Forwarding no` ; paquets à jour. **Reste** : redémarrage du serveur (noyau et systemd), à planifier. |
+| S14 En-têtes en double | **Réglé** (configuration Nginx de la démo, copie avant modification). |
+| S8 Copies de configuration | **Reste à faire par Moustafa** : la suppression a été bloquée par la protection de la session (commande dans le compte rendu). |
+| Divers | Comptes de démo de l'Ontario (`ltc.on`, `hospital.on`) ; plus d'appel refusé aux demandes de rattachement quand le portail des proches est désactivé. |
