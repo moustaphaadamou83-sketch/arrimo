@@ -191,3 +191,18 @@ test('OG Voix : bulletin structuré (sans nom ni donnée clinique), permissions 
   assert.strictEqual((await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.h1}`)).status, 403, 'désactivé depuis SH');
   await pool.query(`UPDATE etablissements SET modules = modules - 'og_voix' WHERE id = $1`, [ids.h1]);
 });
+
+test('OG copilote — territoire : périmètres, question de suite, refus hors permission, chiffres du moteur Chrono', async () => {
+  const poser = async (qui, etab, question) => { const r = await fetch(`${base}/api/copilote/question`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok[qui]}` }, body: JSON.stringify({ etablissement_id: etab, question }) }); return { status: r.status, body: await r.json() }; };
+  const cacheAvant = process.env.CHRONO_REGIONAL_CACHE_S; process.env.CHRONO_REGIONAL_CACHE_S = '0';   // chiffres comparés à l'instant
+  const a = await poser('dir1', ids.h1, 'Combien de places sont disponibles dans notre région ?');
+  assert.strictEqual(a.status, 200, JSON.stringify(a.body)); assert.strictEqual(a.body.moteur, 'og-territoire');
+  const v = (await appel('dir1', 'GET', `/chrono/regional?niveau=region&id=${ids.region}`)).body;
+  const total = v.etablissements.filter((x) => x.lits?.libres > 0).reduce((s, x) => s + x.lits.libres, 0);
+  assert.match(a.body.reponse, new RegExp(`^${total} `), 'même total que le moteur Chrono');
+  const b = await poser('dir1', ids.h1, 'Lesquelles sont à moins de 15 km ?');
+  assert.strictEqual(b.body.moteur, 'og-territoire'); assert.match(b.body.reponse, /15 km/);
+  if (cacheAvant === undefined) delete process.env.CHRONO_REGIONAL_CACHE_S; else process.env.CHRONO_REGIONAL_CACHE_S = cacheAvant;
+  const c = await poser('quebec', ids.mb, 'Quels hôpitaux de la province sont sous pression ?');
+  assert.ok(c.body.moteur !== 'og-territoire' || /pas activé|pas autorisé/.test(c.body.reponse) || !/Ontario/.test(c.body.reponse), 'jamais la province d’un autre');
+});

@@ -444,6 +444,13 @@ async function reponseTemporelle(pool, utilisateur, etabId, q, L) {
 }
 async function question(pool, utilisateur, etabId, q, fetchImpl, patientContexteId) {
   const L = require('./og-localisation').langueDemandee(q, utilisateur.langue);
+  // Territoire (cinq périmètres Chrono, résumé, comparaison, prévisions, questions de suite) : moteur Chrono, mêmes permissions.
+  // Il ne répond qu'à ses sujets (périmètre nommé, résumé, comparaison…) ; toute autre question suit le parcours habituel d'OG.
+  if (utilisateur.role !== 'entretien') {
+    require('./auth').exigerEtablissement(utilisateur, etabId);
+    const terr = await require('./og-territoire').repondre(pool, { ...utilisateur, langue: L }, etabId, q, L).catch((e) => { if (e && e.statut) return null; throw e; });
+    if (terr) return { ...terr, langue: L };
+  }
   // Entretien : OG répond sur les chambres, préparations et messages seulement (permissions minimales), jamais sur le reste
   if (utilisateur.role === 'entretien') {
     const r0 = await require('./og-flux').repondre(pool, { ...utilisateur, langue: L }, etabId, q, L);
