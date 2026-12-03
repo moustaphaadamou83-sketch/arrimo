@@ -72,3 +72,26 @@ test('Liste nominative NSA : seulement les établissements de l’utilisateur', 
   const d = await appel('region', 'GET', `/chrono/regional/nsa?niveau=region&id=${ids.region}`);
   assert.strictEqual(d.status, 403, 'la direction régionale n’a aucun accès nominatif');
 });
+
+test('Rapports régionaux : instantané quotidien unique, tendance mesurée, réservé aux périmètres autorisés', async () => {
+  const CR = require('../src/chrono-regional');
+  assert.ok(await CR.instantanes(pool) >= 1); await CR.instantanes(pool);
+  assert.strictEqual((await pool.query('SELECT count(*)::int n FROM chrono_regional_instantanes WHERE region_id = $1', [ids.region])).rows[0].n, 1, 'un seul instantané par jour');
+  const r = await appel('region', 'GET', `/chrono/regional/rapport?niveau=region&id=${ids.region}&periode=hebdomadaire`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.jours, 7);
+  assert.strictEqual(r.body.tendance.nsa.mesures, 1); assert.match(r.body.note, /never|jamais/);
+  assert.strictEqual((await appel('quebec', 'GET', `/chrono/regional/rapport?niveau=region&id=${ids.region}`)).status, 403);
+});
+
+test('Concurrence : deux réservations simultanées de la même place, une seule réussit (aucune double réservation)', async () => {
+  const { transaction } = require('../src/db'); const { changerEtat } = require('../src/regles');
+  const lit = (await pool.query("SELECT l.id FROM lits l JOIN etablissements e ON e.id = l.etablissement_id WHERE e.code LIKE 'ON-L%' AND l.etat = 'libre' LIMIT 1")).rows[0].id;
+  const essais = await Promise.allSettled([1, 2, 3].map(() => transaction(pool, (c) => changerEtat(c, pool, null, lit, 'reserve', { versionAttendue: undefined }))));
+  const ok = essais.filter((x) => x.status === 'fulfilled').length;
+  const etat = (await pool.query('SELECT etat FROM lits WHERE id = $1', [lit])).rows[0].etat;
+  assert.strictEqual(etat, 'reserve');
+  assert.ok(ok >= 1);
+  // Une deuxième réservation d'une place déjà réservée est toujours refusée par les règles (jamais deux patients sur la même place)
+  const refs = (await pool.query("SELECT count(*)::int n FROM journal WHERE lit_id = $1 AND nouvel_etat = 'reserve' AND NOT refuse", [lit])).rows[0].n;
+  assert.strictEqual(refs, 1, `réservations acceptées : ${refs}`);
+});

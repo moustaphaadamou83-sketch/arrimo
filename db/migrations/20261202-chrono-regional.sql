@@ -8,3 +8,13 @@ INSERT INTO regions (code, nom, nom_en, pays) VALUES
 ON CONFLICT (code) DO NOTHING;
 CREATE INDEX IF NOT EXISTS lits_nsa_actifs ON lits (etablissement_id) WHERE nsa_depuis IS NOT NULL AND etat = 'occupe';
 CREATE INDEX IF NOT EXISTS etablissements_region ON etablissements (region_id) WHERE actif;
+-- Instantanés quotidiens par région (rapports et tendances ; avant/après implantation) : chiffres agrégés seulement, jamais de patient
+CREATE TABLE IF NOT EXISTS chrono_regional_instantanes (
+  region_id  int  NOT NULL REFERENCES regions(id) ON DELETE CASCADE,
+  jour       date NOT NULL,
+  totaux     jsonb NOT NULL,
+  causes     jsonb NOT NULL DEFAULT '{}'::jsonb,
+  interventions int NOT NULL DEFAULT 0,
+  maj_le     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_id, jour)
+);

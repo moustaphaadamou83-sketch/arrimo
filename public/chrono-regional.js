@@ -56,7 +56,9 @@
           <div><span class="note">${R('action')}</span> <b>${e(i.action_attendue)}</b> · <span class="note">${R('responsable')}</span> ${e(i.responsable)}</div>
           ${i.recommandation ? `<div class="note"><b>OG</b> ${e(i.recommandation)}</div>` : ''}<div class="note">${R('sources', { s: i.sources.join(', ') })}</div></div></article>`).join('')}</div>` : `<p class="note">${R('aucun')}</p>`}`,
       performance: () => `<h3>${R('causes_titre')}</h3>${tableau(['cause', 'nombre', 'evitable'], Object.entries(d.causes).filter(([, v]) => v).map(([c, v]) => `<tr><th>${R(`cause.${c}`)}</th><td>${v}</td><td>${['absence_place', 'ressources_indisponibles', 'autre'].includes(c) ? R('non') : R('oui')}</td></tr>`))}
-        <p class="note">${R('causes_note')}</p>`,
+        <p class="note">${R('causes_note')}</p>
+        ${niveau.niveau === 'region' ? `<h3>${R('rapport_titre')}</h3><div class="ligne"><select id="rg-periode">${['quotidien', 'hebdomadaire', 'mensuel', 'trimestriel'].map((p) => `<option value="${p}">${R(`periode.${p}`)}</option>`).join('')}</select>
+          <button type="button" class="btn" data-rg-rapport="csv">${R('rapport_csv')}</button><button type="button" class="btn" data-rg-rapport="imprimer">${R('rapport_imprimer')}</button></div><div id="rg-rapport"></div>` : ''}`,
     };
     const dessiner = () => {
       v.querySelectorAll('.rg-sections [data-rg-section]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rgSection === etat.section)));
@@ -64,9 +66,12 @@
       corps.querySelectorAll('[data-rg-section]').forEach((b) => { b.onclick = () => { etat.section = b.dataset.rgSection; etat.filtre = b.dataset.rgFiltre || null; dessiner(); }; });
       if (etat.section === 'generale') carte();
       if (etat.section === 'nsa') nominatif();
+      corps.querySelectorAll('[data-rg-rapport]').forEach((b) => { b.onclick = () => rapport(b.dataset.rgRapport); });
     };
     const carte = async () => {
       const z = corps.querySelector('#rg-carte'); if (!z || !window.ArrimoCarte) { if (z) z.hidden = true; return; }
+      // Grand réseau : au-delà de 300 points, la liste remplace la carte (aucun regroupement de marqueurs disponible) ; jamais d'interface bloquée
+      if (lignes.filter((x) => x.latitude != null).length > 300) { z.innerHTML = `<p class="note">${R('carte_liste')}</p>`; z.style.height = 'auto'; return; }
       const niv = (x) => (x.interventions.escalade || (x.urgences && x.urgences.taux >= 90) ? 'rouge' : (x.urgences && x.urgences.taux >= 75) || x.fraicheur.ancienne ? 'orange' : 'vert');
       try {
         await window.ArrimoCarte.dessiner(z, { langue: document.documentElement.lang === 'en' ? 'en' : 'fr', legende: true,
@@ -74,6 +79,25 @@
             etiquette: x.urgences ? `${x.urgences.taux} %` : '', details: [x.lits ? `${tF('regional.k.lits_libres')} : ${x.lits.libres}` : '', x.nsa ? `${tF('regional.c.nsa')} : ${typeof x.nsa.patients === 'object' ? x.nsa.patients.libelle : x.nsa.patients}` : ''] })),
           hebergements: lignes.filter((x) => x.type !== 'hopital' && x.latitude != null).map((x) => ({ nom: x.nom, latitude: x.latitude, longitude: x.longitude, details: [x.lits ? `${tF('regional.k.places_chsld')} : ${x.lits.libres}` : ''] })) });
       } catch { z.innerHTML = `<p class="note">${R('carte_indisponible')}</p>`; }
+    };
+    const rapport = async (mode) => {
+      const per = corps.querySelector('#rg-periode')?.value || 'hebdomadaire';
+      const r = await apiF('GET', `/chrono/regional/rapport?niveau=region&id=${niveau.id}&periode=${per}`).catch((err) => { corps.querySelector('#rg-rapport').innerHTML = `<p class="note">${e(err.message)}</p>`; return null; });
+      if (!r) return;
+      const lignesT = Object.entries(r.tendance).map(([k, v]) => [tF(`regional.t.${k}`), v ? v.premier : '—', v ? v.dernier : '—', v ? v.moyenne : '—', v ? v.mesures : 0]);
+      if (mode === 'csv') {
+        const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+        const out = [[tF('regional.c.indicateur'), tF('regional.c.premier'), tF('regional.c.dernier'), tF('regional.c.moyenne'), tF('regional.c.mesures')].map(q).join(';'), ...lignesT.map((l) => l.map(q).join(';')), '',
+          [tF('regional.c.etablissement'), tF('regional.c.lits'), tF('regional.c.urgences'), tF('regional.c.nsa'), tF('regional.c.demandes'), tF('regional.c.interventions')].map(q).join(';'),
+          ...lignes.map((x) => [x.nom, x.lits ? `${x.lits.libres}/${x.lits.total}` : '', x.urgences ? `${x.urgences.taux}%` : '', x.nsa ? (typeof x.nsa.patients === 'object' ? x.nsa.patients.libelle : x.nsa.patients) : '', x.hebergement?.demandes_attente ?? '', x.interventions.escalade].map(q).join(';')), '', q(r.note)];
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+        a.download = `chrono-regional-${per}-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return;
+      }
+      const z = corps.querySelector('#rg-rapport');
+      z.innerHTML = `<section class="rg-rapport-imprimable"><h3>${R('titre')} · ${e(niveau.nom_en && document.documentElement.lang === 'en' ? niveau.nom_en : niveau.nom)} · ${R(`periode.${per}`)}</h3><p class="note">${e(r.couverture.note)}</p>
+        ${tableau(['indicateur', 'premier', 'dernier', 'moyenne', 'mesures'], lignesT.map((l) => `<tr><th>${e(l[0])}</th><td>${e(l[1])}</td><td>${e(l[2])}</td><td>${e(l[3])}</td><td>${e(l[4])}</td></tr>`))}
+        <p class="note">${e(r.note)}</p></section>`;
+      if (mode === 'imprimer') setTimeout(() => window.print(), 300);
     };
     const nominatif = async () => {
       const z = corps.querySelector('#rg-nsa-nom'); if (!z) return;

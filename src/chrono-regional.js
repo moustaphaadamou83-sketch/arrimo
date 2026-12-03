@@ -198,9 +198,42 @@ async function nsaNominatif(pool, u, q = {}) {
   return { lignes, total, page, pages: Math.ceil(total / par) };
 }
 
+/** Toutes les heures : instantané agrégé du jour pour chaque région active (un par jour, mis à jour) ; base des rapports et tendances. */
+async function instantanes(pool) {
+  const regs = (await pool.query(`SELECT r.id FROM regions r WHERE EXISTS (SELECT 1 FROM etablissements e WHERE e.region_id = r.id AND e.actif AND e.module_actif)`)).rows;
+  const sys = { id: null, role: 'gestionnaire', gestionnaire: true, etabs: [], langue: 'fr' };
+  let n = 0;
+  for (const r of regs) {
+    const v = await vue(pool, sys, { niveau: 'region', id: r.id }).catch(() => null); if (!v) continue;
+    await pool.query(`INSERT INTO chrono_regional_instantanes (region_id, jour, totaux, causes, interventions) VALUES ($1, (now() AT TIME ZONE 'America/Toronto')::date, $2, $3, $4)
+      ON CONFLICT (region_id, jour) DO UPDATE SET totaux = EXCLUDED.totaux, causes = EXCLUDED.causes, interventions = EXCLUDED.interventions, maj_le = now()`,
+    [r.id, JSON.stringify(v.totaux), JSON.stringify(v.causes), v.interventions.length]); n += 1;
+  }
+  return n;
+}
+
+/**
+ * Rapport régional (quotidien, hebdomadaire, mensuel, trimestriel ou personnalisé) : situation actuelle + tendance des instantanés de la
+ * période (premier, dernier, moyenne). Chiffres mesurés seulement ; aucune estimation de gain présentée comme mesurée. Région seulement.
+ */
+async function rapport(pool, u, q = {}) {
+  const { niveau } = await etablissementsDe(pool, u, q);
+  if (niveau.niveau !== 'region') throw new ErreurHttp(400, 'parametre_invalide', { nom: 'niveau' });
+  const jours = { quotidien: 1, hebdomadaire: 7, mensuel: 30, trimestriel: 91 }[q.periode] || Math.min(Math.max(Number(q.jours) || 7, 1), 366);
+  const actuel = await vue(pool, u, q);
+  const serie = (await pool.query(`SELECT jour, totaux, causes, interventions FROM chrono_regional_instantanes WHERE region_id = $1 AND jour > (now() AT TIME ZONE 'America/Toronto')::date - $2::int ORDER BY jour`, [niveau.id, jours])).rows;
+  const cles = ['nsa', 'nsa_attente_chsld', 'civieres_occupees', 'civieres_libres', 'lits_hopital_libres', 'places_chsld_libres', 'admissions_prevues', 'transports_attente', 'escalade'];
+  const tendance = Object.fromEntries(cles.map((k) => { const v = serie.map((s) => Number(s.totaux?.[k]) || 0);
+    return [k, v.length ? { premier: v[0], dernier: v[v.length - 1], moyenne: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, mesures: v.length } : null]; }));
+  return { periode: q.periode || 'personnalise', jours, genere_le: new Date().toISOString(), niveau, couverture: actuel.couverture, totaux: actuel.totaux, causes: actuel.causes,
+    interventions: actuel.interventions, tendance, serie: serie.map((s) => ({ jour: s.jour, interventions: s.interventions, nsa: s.totaux?.nsa, escalade: s.totaux?.escalade })),
+    note: u.langue === 'en' ? 'Measured figures only (daily snapshots of connected facilities). Estimated gains are never shown as measured.' : 'Chiffres mesurés seulement (instantanés quotidiens des établissements connectés). Un gain estimé n’est jamais présenté comme mesuré.' };
+}
+
 function brancher(api, pool, route) {
+  api.get('/chrono/regional/rapport', route((req) => rapport(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/perimetres', route((req) => perimetres(pool, req.utilisateur)));
   api.get('/chrono/regional', route((req) => vue(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/nsa', route((req) => nsaNominatif(pool, req.utilisateur, req.query)));
 }
-module.exports = { perimetres, vue, nsaNominatif, brancher, CAUSES };
+module.exports = { perimetres, vue, nsaNominatif, instantanes, rapport, brancher, CAUSES };
