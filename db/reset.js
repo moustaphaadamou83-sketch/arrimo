@@ -22,6 +22,7 @@ const pool = creerPool(process.env.DATABASE_URL);
   if (['demo', 'deux'].includes(process.argv[2])) {
     await demoReseau(pool, { silencieux });
     await require('./demo-ontario').reseauOntario(pool);   // Chrono régional : réseau fictif de l'Ontario (idempotent)
+    await require('./demo-chrono').configurerChronoDemo(pool);   // Chrono : régions, provinces et groupes fictifs actifs après chaque remise à zéro
   }
   else await seed(pool, { silencieux });
   if (silencieux) console.log('Démo remise à zéro.');

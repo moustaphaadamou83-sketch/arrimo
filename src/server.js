@@ -41,7 +41,9 @@ setInterval(tourner, intervalle);
 
 setInterval(() => require('./proches-comptes').entretien(pool).catch((e) => console.error('Arrimo Famille, entretien :', e.code || e.name)), 60 * 60000).unref();
 // Suivi des alertes (chantier coordination, lot 2) : ouverture, levée et escalade ; aucune action exécutée automatiquement
-setInterval(() => require('./suivi-alertes').tourner(pool).catch((e) => console.error('Suivi des alertes :', e.code || e.name)), Number(process.env.SUIVI_ALERTES_MINUTES || 2) * 60000).unref();
+// Intervalle borné (audit du 3 déc. 2026) : au-delà de 2^31 - 1 ms, Node le ramène à 1 ms et la tâche tourne en boucle.
+const minutesEnMs = (v, defaut) => Math.min(Math.max(Number(v) || defaut, 0.05) * 60000, 2 ** 31 - 1);
+setInterval(() => require('./suivi-alertes').tourner(pool).catch((e) => console.error('Suivi des alertes :', e.code || e.name)), minutesEnMs(process.env.SUIVI_ALERTES_MINUTES, 2)).unref();
 setInterval(() => require('./prealertes-transport').veiller(pool).catch((e) => console.error('Préalertes transport :', e.code || e.name)), 60000).unref();
 setInterval(() => require('./chrono').notifierAttentes(pool).catch((e) => console.error('Alertes Chrono :', e.code || e.name)), 60000).unref();
 setInterval(() => require('./taches').notifierRetards(pool).catch((e) => console.error('Tâches en retard :', e.code || e.name)), 15 * 60000).unref();
@@ -70,5 +72,5 @@ setInterval(() => require('./portail-notifications').envoyer(pool).catch((e) => 
 // Démonstration : la capacité des hôpitaux sans compte évolue doucement (toutes les 3 minutes par défaut)
 const { simuler } = require('./simulation');
 if (demo.estDemo()) {
-  setInterval(() => demo.tacheDeFond(() => simuler(pool)).catch((e) => console.error('Simulation de la démo :', e.message)), Number(process.env.SIMULATION_MINUTES || 3) * 60000);
+  setInterval(() => demo.tacheDeFond(() => simuler(pool)).catch((e) => console.error('Simulation de la démo :', e.message)), minutesEnMs(process.env.SIMULATION_MINUTES, 3));
 }

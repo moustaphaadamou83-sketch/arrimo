@@ -198,7 +198,7 @@
    */
   async function construire(v, o) {
     const details = o.details; fuseauCourant = o.fuseau;
-    v.innerHTML = `<div class="ds-accueil"><div id="acc-identite"></div>${vueEnsemble(o)}
+    v.innerHTML = `<div class="ds-accueil"><div id="acc-identite"></div>${vueEnsemble(o)}<div id="acc-chrono-territoire"></div>
       <div class="ds-deux">${carteCapacite(o.capacite) || '<div id="acc-flux"></div>'}${carteOg(o)}</div>
       ${carteArrivees(o)}
       <div class="ds-secondaire">${o.chrono ? '<div id="acc-chrono"></div>' : ''}${o.taches ? '<div id="acc-taches"></div>' : ''}<div id="acc-og-proactif"></div>${previsions(o.previsions)}</div>
@@ -237,6 +237,8 @@
     if (o.chrono) travaux.push(Promise.resolve(window.ArrimoChrono?.resumeAccueil(v.querySelector('.ds-accueil') || v, o.etablissement_id)).catch(() => null));
     if (o.taches) travaux.push(taches(v.querySelector('#acc-taches'), o));
     travaux.push(window.ArrimoOgProactif?.panneau(v.querySelector('#acc-og-proactif'), o));
+    // Chrono — Intelligence territoriale : cinq périmètres, sur l'Accueil de tout établissement (composant commun)
+    if (o.etablissement_id && window.ArrimoChronoTerritoire) travaux.push(window.ArrimoChronoTerritoire.monter(v.querySelector('#acc-chrono-territoire'), { api, etablissement_id: o.etablissement_id }).catch(() => {}));
     await Promise.all(travaux.map((p) => p.catch(() => {})));
   }
   const cle = 'arrimo-accueil-perso';

@@ -3388,7 +3388,7 @@ function montrerComptes(comptes) {
     <div class="tableau"><table><thead><tr><th>${I('th_nom')}</th><th>${I('th_courriel')}</th><th>${I('th_mdp')}</th></tr></thead><tbody>
     ${comptes.map((c) => `<tr><td class="donnee">${esc(c.nom)}</td><td class="donnee">${esc(c.courriel)}</td><td class="num">${esc(c.mot_de_passe_temporaire)}</td></tr>`).join('')}</tbody></table></div>`,
   [{ label: t('import.comptes_telecharger'), run: async () => {
-    const csv = `\ufeffnom;courriel;role;mot_de_passe_temporaire\r\n${comptes.map((c) => [c.nom, c.courriel, c.role, c.mot_de_passe_temporaire].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n')}\r\n`;
+    const csv = `\ufeffnom;courriel;role;mot_de_passe_temporaire\r\n${comptes.map((c) => [c.nom, c.courriel, c.role, c.mot_de_passe_temporaire].map((v) => `"${String(v ?? '').replace(/^([=+\-@\t\r])(?!\d)/, "'$1").replace(/"/g, '""')}"`).join(';')).join('\r\n')}\r\n`;
     telecharger(new Blob([csv], { type: 'text/csv' }), 'arrimo-comptes-a-transmettre.csv');
     const b = [...document.querySelectorAll('#modale .actions .btn')].find((x) => x.textContent === t('import.comptes_telecharger'));
     if (b) { b.disabled = true; b.textContent = t('import.comptes_telecharge'); }

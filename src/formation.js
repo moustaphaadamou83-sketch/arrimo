@@ -68,7 +68,7 @@ async function generer(pool, etabId, { occupation = 0.7 } = {}) {
 }
 
 const oui = (v) => (v ? 'oui' : 'non');
-const ligneCsv = (vals) => vals.map((v) => (/[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';');
+const ligneCsv = (vals) => vals.map((v) => require('./csv').cellule(v)).join(';');
 const csv = (type, lignes) => `${[MODELES[type].colonnes.join(';'), ...lignes.map(ligneCsv)].join('\n')}\n`;
 
 /** Structure et comptes d'un établissement, au format des modèles d'import. Aucune donnée de patient, aucun mot de passe. */

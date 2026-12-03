@@ -129,6 +129,12 @@
         ${raccourci('c-taches', 'clipboard-check', t('chsld.nav.taches'))}${raccourci('c-mouvements', 'ambulance', t('chsld.nav.mouvements'))}<button class="ch-raccourci" type="button" data-ch-og>${icone('sparkles')}<span>${esc(window.ArrimoNomOg?.nom() || 'OG')}</span></button></div>`;
     // Chrono universel (27 nov. 2026) : résumé Chrono des résidents sous le bandeau de situation (même moteur, même source)
     window.ArrimoChrono?.resumeAccueil(v, ctx());
+    // Chrono — Intelligence territoriale (3 déc. 2026) : cinq périmètres juste après la situation, comme pour tout établissement
+    if (window.ArrimoChronoTerritoire && !(window.ArrimoAccueil && window.optsFlux) && !v.querySelector('#ch-chrono-territoire')) {
+      const z = document.createElement('div'); z.id = 'ch-chrono-territoire';
+      const ancre = v.querySelector('.ch-situation'); if (ancre) ancre.after(z); else v.prepend(z);
+      window.ArrimoChronoTerritoire.monter(z, { api, etablissement_id: ctx() }).catch(() => {});
+    }
     // Cahier ultime : accueil d'abord opérationnel (bandeau, préalertes, mouvements) ; communications des proches repliées en bas, sans encombrer
     v.querySelectorAll('[data-ch-aller]').forEach((b) => { b.onclick = () => allerA(b.dataset.chAller); });
     const og = v.querySelector('[data-ch-og]'); if (og) og.onclick = () => document.querySelector('#og-open')?.click();

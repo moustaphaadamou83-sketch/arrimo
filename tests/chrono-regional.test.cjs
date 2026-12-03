@@ -130,3 +130,36 @@ test('Même province : un établissement du Québec ne se voit proposer aucun é
   const lignes = await P.filtrerLignes(pool, ids.mb, [{ id: ids.h1 }, { id: ids.mb }, { id: null }]);
   assert.deepStrictEqual(lignes.map((x) => x.id), [ids.mb, null], 'un établissement sans identifiant n’est pas retiré ; l’Ontario l’est');
 });
+
+test('Accueil « Chrono — Intelligence territoriale » : cinq cartes du même moteur, état honnête des périmètres non activés, permissions', async () => {
+  // Réseau de partenaires : un transport réellement échangé entre ON-H1 et ON-H2 en fait des partenaires
+  const type = (await pool.query('SELECT id FROM types_unite ORDER BY id LIMIT 1')).rows[0].id;
+  await pool.query(`INSERT INTO transferts (numero, type_id, patient_ref, origine_id, destination_id) VALUES ('T-ACCUEIL-1', $3, 'P-00001', $1, $2) ON CONFLICT DO NOTHING`, [ids.h1, ids.h2, type]);
+  const r = await appel('dir1', 'GET', `/chrono/regional/accueil?etablissement_id=${ids.h1}`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.deepStrictEqual(r.body.cartes.map((c) => c.perimetre), ['etablissement', 'groupe', 'reseau', 'region', 'province']);
+  const c = Object.fromEntries(r.body.cartes.map((x) => [x.perimetre, x]));
+  assert.ok(c.etablissement.actif && c.etablissement.totaux.etablissements === 1);
+  assert.ok(c.region.actif && c.region.totaux.etablissements >= 10, 'région Ontario active (réglage SH)');
+  assert.ok(c.reseau.actif && c.reseau.totaux.etablissements >= 2, 'partenaires réels');
+  // Les chiffres de la carte régionale sont ceux de la vue régionale (même moteur, aucun chiffre propre à l'accueil)
+  const v = (await appel('dir1', 'GET', `/chrono/regional?niveau=region&id=${ids.region}`)).body;
+  assert.strictEqual(c.region.totaux.lits_hopital_libres, v.totaux.lits_hopital_libres);
+  // Région non activée : carte inactive, sans chiffre
+  const q = (await appel('quebec', 'GET', `/chrono/regional/accueil?etablissement_id=${ids.mb}`)).body.cartes;
+  const reg = q.find((x) => x.perimetre === 'region');
+  if (!reg.actif) { assert.ok(['non_active', 'role'].includes(reg.raison)); assert.strictEqual(reg.totaux, undefined); }
+  // Autre établissement : refus ; périmètre réseau d'un autre établissement : refus
+  assert.strictEqual((await appel('dir1', 'GET', `/chrono/regional/accueil?etablissement_id=${ids.mb}`)).status, 403);
+  assert.strictEqual((await appel('quebec', 'GET', `/chrono/regional?niveau=reseau&id=${ids.h1}`)).status, 403);
+  assert.strictEqual((await appel('quebec', 'GET', `/chrono/regional?niveau=etablissement&id=${ids.h1}`)).status, 403);
+});
+
+test('Démonstration : régions, provinces et groupes fictifs activés, idempotent', async () => {
+  const { configurerChronoDemo } = require('../db/demo-chrono');
+  await configurerChronoDemo(pool); await configurerChronoDemo(pool);
+  const n = (await pool.query(`SELECT count(*)::int n FROM regions r WHERE EXISTS (SELECT 1 FROM etablissements e WHERE e.region_id = r.id AND e.actif) AND NOT (r.chrono_regional AND r.chrono_provincial)`)).rows[0].n;
+  assert.strictEqual(n, 0);
+  assert.strictEqual((await pool.query("SELECT count(*)::int n FROM groupes_ressources WHERE code LIKE 'GRP-DEMO-%'")).rows[0].n, 2);
+  assert.ok((await pool.query("SELECT nom FROM groupes_ressources WHERE code LIKE 'GRP-DEMO-%'")).rows.every((g) => /fictif/.test(g.nom)));
+});

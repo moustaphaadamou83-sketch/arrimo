@@ -130,7 +130,7 @@ async function constater(pool, u, b = {}) {
 
 async function csv(pool, u, q = {}) {
   const t = await tableau(pool, u, q);
-  const champ = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const champ = (v) => require('./csv').cellule(v);
   const lignes = [];
   for (const [pilier, x] of Object.entries(t.piliers)) for (const [k, v] of Object.entries(x)) if (v && v.nature !== 'constate') lignes.push([pilier, k, v.valeur, v.unite, v.nature, v.source].map(champ).join(';'));
   for (const l of t.piliers.argent.economies_constatees.lignes) lignes.push(['argent', `economie_constatee_${l.categorie}`, l.montant, l.devise, 'constate', 'saisie avec justificatif'].map(champ).join(';'));

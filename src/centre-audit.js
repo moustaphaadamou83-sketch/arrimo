@@ -57,7 +57,7 @@ async function rechercher(pool, u, q = {}) {
 /** Export CSV des résultats autorisés ; l'export lui-même est journalisé (journal d'administration). */
 async function exporter(pool, u, q = {}) {
   const r = await rechercher(pool, u, { ...q, limite: 1000 });
-  const champ = (v) => { const s = v == null ? '' : String(v instanceof Date ? v.toISOString() : v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const champ = (v) => require('./csv').cellule(v);
   const tete = ['source', 'date', 'utilisateur', 'action', 'reference', 'ancien_etat', 'nouvel_etat', 'refuse', 'detail'];
   const lignes = r.evenements.map((e) => tete.map((k) => champ(e[k])).join(';'));
   await pool.query(`INSERT INTO journal_admin (utilisateur_id, etablissement_id, action, cible, detail) VALUES ($1, $2, 'Export du centre d’audit', $3, $4)`,

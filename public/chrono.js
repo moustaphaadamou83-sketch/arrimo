@@ -315,9 +315,18 @@
     if (perimetresC === null) perimetresC = (await api('GET', '/chrono/regional/perimetres').catch(() => ({ niveaux: [] }))).niveaux || [];
     const R = (k) => esc(t(`regional.${k}`));
     const cle = (n) => `${n.niveau}:${n.id || n.code || ''}`;
-    const choix = perimetresC.length > 1 ? `<label class="lbl" for="chr-perimetre">${R('perimetre')}</label><select id="chr-perimetre">${perimetresC.map((n) => `<option value="${esc(cle(n))}"${cle(n) === (etatC.perimetre || 'etablissement:') ? ' selected' : ''}>${esc(n.niveau === 'etablissement' ? (etabCtx()?.nom || R('niveau.etablissement')) : n.niveau === 'tout' ? t('regional.niveau_tout') : `${t(`regional.niveau.${n.niveau}`)} · ${(document.documentElement.lang || '').startsWith('en') && n.nom_en ? n.nom_en : (n.nom || n.code)}`)}</option>`).join('')}</select>` : '';
-    v.insertAdjacentHTML('afterbegin', `<div class="ligne chr-perimetre">${choix}<button type="button" class="btn" id="chr-onglet">${R('ouvrir_onglet')}</button></div>`);
-    const s = v.querySelector('#chr-perimetre'); if (s) s.onchange = () => { etatC.perimetre = s.value; vueChrono(); };
+    // Périmètres visibles en boutons (3 déc. 2026 : plus de sélecteur caché) ; l'établissement d'abord, puis groupe, réseau, région, province
+    const ORD = { etablissement: 0, groupe: 1, reseau: 2, region: 3, province: 4, tout: 5 };
+    const actuel = etatC.perimetre && !etatC.perimetre.startsWith('etablissement') ? etatC.perimetre : 'etablissement:';
+    const nom = (n) => (n.niveau === 'etablissement' ? (etabCtx()?.nom || R('niveau.etablissement')) : n.niveau === 'tout' ? R('niveau_tout')
+      : n.niveau === 'reseau' ? t('regional.partenaires_de', { e: n.nom || '' })
+      : (document.documentElement.lang || '').startsWith('en') && n.nom_en ? n.nom_en : (n.nom || n.code));
+    const boutons = [...perimetresC].sort((a, b) => (ORD[a.niveau] ?? 9) - (ORD[b.niveau] ?? 9)).map((n) => {
+      const k = n.niveau === 'etablissement' ? 'etablissement:' : cle(n);
+      return `<button type="button" class="chr-p${k === actuel ? ' actif' : ''}" data-perimetre="${esc(k)}" aria-pressed="${k === actuel}"><span class="chr-p-niv">${R(`niveau.${n.niveau === 'tout' ? 'region' : n.niveau}`)}</span><span class="chr-p-nom">${esc(nom(n))}</span></button>`;
+    }).join('');
+    v.insertAdjacentHTML('afterbegin', `<div class="chr-perimetre" role="group" aria-label="${R('perimetre')}"><div class="chr-p-liste">${boutons}</div><button type="button" class="btn" id="chr-onglet">${R('ouvrir_onglet')}</button></div>`);
+    v.querySelectorAll('.chr-p').forEach((b) => { b.onclick = () => { etatC.perimetre = b.dataset.perimetre === 'etablissement:' ? null : b.dataset.perimetre; vueChrono(); }; });
     v.querySelector('#chr-onglet').onclick = () => window.open(`${location.pathname}?vue=chrono&ctx=${etat.ctx}${etatC.perimetre && !etatC.perimetre.startsWith('etablissement') ? `&perimetre=${encodeURIComponent(etatC.perimetre)}` : ''}`, '_blank', 'noopener');
   }
   async function vueChrono() {
@@ -495,7 +504,8 @@
   /* ---------- Qualité de l'information : chaque mesure a un état écrit (synchronisé, retardé, inconnu…) et son explication ---------- */
   function vueQualite(q) {
     if (!q) return '';
-    const ligne = (lib, val, etat, explic) => `<div class="q-ligne q-${etat}"><dt>${lib}</dt><dd><span class="q-etat">${K(`q_${etat}`)}</span> <b class="num">${val}</b><span class="note">${explic}</span></dd></div>`;
+    // Carte homogène (3 déc. 2026) : libellé en haut, état et valeur au centre, explication courte (3 lignes, texte complet en infobulle)
+    const ligne = (lib, val, etat, explic) => `<div class="q-ligne q-${etat}"><dt>${lib}</dt><dd><span class="q-etat">${K(`q_${etat}`)}</span><b class="num q-valeur">${val}</b><span class="note q-explic" title="${String(explic).replace(/<[^>]*>/g, '').replace(/"/g, '&quot;')}">${explic}</span></dd></div>`;
     const sync = q.synchronisation_ms?.p50;
     const h = window.ArrimoHorloge?.etat?.() || {};
     return `<p class="note">${K('u_qualite_note')}</p><dl class="qualite-chrono qualite-detaillee">

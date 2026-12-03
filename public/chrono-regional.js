@@ -17,9 +17,9 @@
     catch (err) { v.innerHTML = `<p class="note">${e(err.message)}</p>`; return; }
     const T = d.totaux; const lignes = d.etablissements;
     const kpi = (cle, val, section, filtre = '', ton = '') => `<button type="button" class="mvt-kpi${ton ? ` ${ton}` : ''}" data-rg-section="${section}" data-rg-filtre="${filtre}"><b class="num">${n(val)}</b><span>${R(`k.${cle}`)}</span></button>`;
-    const titre = niveau.niveau === 'tout' ? R('niveau_tout') : `${R(`niveau.${niveau.niveau}`)} · ${e((document.documentElement.lang || '').startsWith('en') && niveau.nom_en ? niveau.nom_en : (niveau.nom || niveau.code))}`;
+    const titre = niveau.niveau === 'tout' ? R('niveau_tout') : niveau.niveau === 'reseau' ? `${R('niveau.reseau')} · ${R('partenaires_de', { e: niveau.nom || '' })}` : `${R(`niveau.${niveau.niveau}`)} · ${e((document.documentElement.lang || '').startsWith('en') && niveau.nom_en ? niveau.nom_en : (niveau.nom || niveau.code))}`;
     v.insertAdjacentHTML('afterbegin', '');
-    v.innerHTML = `<div class="entete"><div><h2>${R('titre')} · ${titre}</h2><p class="note">${e(d.couverture.note)}${T.anciens ? ` · <b>${R('anciens', { n: T.anciens })}</b>` : ''}</p></div></div>
+    v.innerHTML = `<div class="entete"><div><h2>${niveau.niveau === 'region' ? R('titre') : 'Chrono'} · ${titre}</h2><p class="note">${e(d.couverture.note)}${T.anciens ? ` · <b>${R('anciens', { n: T.anciens })}</b>` : ''}</p></div></div>
       <nav class="chips rg-sections" aria-label="${R('sections_titre')}">${SECTIONS.map((s) => `<button type="button" class="chip" data-rg-section="${s}" aria-pressed="${etat.section === s}">${R(`s.${s}`)}</button>`).join('')}</nav>
       <div class="rg-corps"></div><p class="note">${R('mesure', { ms: d.mesure_ms, h: h(d.maintenant) })}</p>`;
     const corps = v.querySelector('.rg-corps');
@@ -115,7 +115,7 @@
       if (!r) return;
       const lignesT = Object.entries(r.tendance).map(([k, v]) => [tF(`regional.t.${k}`), v ? v.premier : '—', v ? v.dernier : '—', v ? v.moyenne : '—', v ? v.mesures : 0]);
       if (mode === 'csv') {
-        const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+        const q = (x) => `"${String(x ?? '').replace(/^([=+\-@\t\r])(?!\d)/, "'$1").replace(/"/g, '""')}"`;
         const aa = r.avant_apres ? ['', [tF('regional.c.indicateur'), tF('regional.c.avant'), tF('regional.c.apres'), tF('regional.c.ecart')].map(q).join(';'), ...Object.entries(r.avant_apres.indicateurs).map(([k, x]) => [tF(`regional.t.${k}`), x.avant, x.apres, x.ecart].map(q).join(';'))] : [];
         const out = [[tF('regional.c.indicateur'), tF('regional.c.premier'), tF('regional.c.dernier'), tF('regional.c.moyenne'), tF('regional.c.mesures')].map(q).join(';'), ...lignesT.map((l) => l.map(q).join(';')), '',
           [tF('regional.c.etablissement'), tF('regional.c.lits'), tF('regional.c.urgences'), tF('regional.c.nsa'), tF('regional.c.demandes'), tF('regional.c.interventions')].map(q).join(';'),

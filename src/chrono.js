@@ -471,7 +471,7 @@ function csv(r, langue = 'fr') {
   const en = langue === 'en';
   const tete = en ? ['Number', 'Hospital', 'Company', 'Unit', 'H11', 'H12', 'H13', 'H14', 'H15', 'Door (min)', 'Exit (min)', 'Total (min)', 'Corrected']
     : ['Numéro', 'Hôpital', 'Entreprise', 'Unité', 'H11', 'H12', 'H13', 'H14', 'H15', 'Porte (min)', 'Sortie (min)', 'Total (min)', 'Corrigées'];
-  const champ = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const champ = (v) => require('./csv').cellule(v);
   const lignes = r.lignes.map((l) => [l.numero, l.hopital, l.organisation, l.unite, ...ETAPES.map((e) => (l.heures[e] ? new Date(l.heures[e].heure).toISOString() : '')),
     l.durees.porte, l.durees.sortie, l.durees.total, ETAPES.filter((e) => l.heures[e]?.corrigee).join(' ')].map(champ).join(';'));
   return `﻿${[tete.join(';'), ...lignes].join('\r\n')}\r\n`;

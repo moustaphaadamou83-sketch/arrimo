@@ -68,7 +68,7 @@ async function exporter(db, etabId) {
   }
   return { donnees, dictionnaire };
 }
-const csvChamp = (v) => { const s = v == null ? '' : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csvChamp = (v) => { const s = v == null ? '' : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v); return require('./csv').cellule(s); };
 
 /** Archive ZIP complète de l'établissement : { nom, octets, taille, sha256, tables, lignes }. */
 async function archive(db, etabId) {
@@ -82,6 +82,7 @@ async function archive(db, etabId) {
   fichiers['donnees.json'] = JSON.stringify({ etablissement: e, genere_le: new Date().toISOString(), tables: donnees }, null, 1);
   fichiers.LISEZMOI = [`Export complet des données de ${e.nom} (${e.code}), généré le ${new Date().toISOString()}.`,
     'Un fichier CSV par table (séparateur « ; », UTF-8) et le même contenu en JSON (donnees.json).',
+    'Dans les CSV, une valeur qui commence par = + - @ est précédée d\'une apostrophe (protection contre les formules) ; le JSON garde la valeur exacte.',
     'Exclus : empreintes de mot de passe, clés, jetons, secrets de connexion, sessions.', '',
     'DICTIONNAIRE DES DONNÉES', ...Object.entries(dictionnaire).map(([t, cs]) => `\n${t}${com[t] ? ` — ${com[t]}` : ''} (${donnees[t].length} lignes)\n${cs.map((c) => `  ${c.nom} : ${c.type}`).join('\n')}`)].join('\n');
   const octets = zip(fichiers);

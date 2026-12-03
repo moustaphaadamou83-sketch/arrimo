@@ -28,6 +28,21 @@ const EVITABLE = new Set(['dossier_incomplet', 'validation_attente', 'transport_
 const pl = (n, un, plusieurs, fr = true) => `${n} ${(fr ? n <= 1 : n === 1) ? un : plusieurs}`;
 const mediane = (xs) => { const s = xs.filter((x) => x != null).sort((a, b) => a - b); if (!s.length) return null; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 
+/**
+ * Réseau de partenaires (cahier Chrono du 3 déc. 2026) : établissements avec lesquels l'établissement a RÉELLEMENT échangé depuis 365 jours
+ * (transferts, coordinations CHSLD ↔ hôpital, transports, demandes d'hébergement), dans la même province. Aucun registre parallèle.
+ */
+async function partenairesDe(pool, etabId) {
+  const { filtreSql, provinceDe } = require('./province');
+  const prov = await provinceDe(pool, etabId);
+  return (await pool.query(`WITH x AS (
+      SELECT CASE WHEN origine_id = $1 THEN destination_id ELSE origine_id END AS id FROM transferts WHERE (origine_id = $1 OR destination_id = $1) AND date_demande > now() - interval '365 days'
+      UNION SELECT CASE WHEN origine_id = $1 THEN destination_id ELSE origine_id END FROM coordinations WHERE (origine_id = $1 OR destination_id = $1) AND cree_le > now() - interval '365 days'
+      UNION SELECT CASE WHEN origine_id = $1 THEN destination_id ELSE origine_id END FROM demandes_transport WHERE (origine_id = $1 OR destination_id = $1) AND cree_le > now() - interval '365 days'
+      UNION SELECT CASE WHEN etablissement_id = $1 THEN hopital_id ELSE etablissement_id END FROM demandes_hebergement WHERE (etablissement_id = $1 OR hopital_id = $1) AND cree_le > now() - interval '365 days')
+    SELECT e.id FROM etablissements e JOIN x ON x.id = e.id WHERE e.actif AND e.id <> $1 AND ${filtreSql('e', 2)}`, [etabId, prov])).rows.map((r) => r.id);
+}
+
 /** Niveaux accessibles à l'utilisateur (sélecteur de l'espace Chrono). */
 async function perimetres(pool, u) {
   if (!RESP.includes(u.role)) return { niveaux: [{ niveau: 'etablissement' }] };
@@ -38,7 +53,7 @@ async function perimetres(pool, u) {
     const provinces = [...new Set(regs.map((r) => r.code.split('-').slice(0, 2).join('-')))];
     const groupes = (await pool.query('SELECT g.id, g.code, g.nom FROM groupes_ressources g WHERE EXISTS (SELECT 1 FROM etablissements e WHERE e.groupe_id = g.id) ORDER BY g.nom')).rows;
     return { niveaux: [...niveaux, ...groupes.map((g) => ({ niveau: 'groupe', id: g.id, nom: g.nom })), ...regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en, n: r.n })),
-      ...provinces.map((p) => ({ niveau: 'province', code: p, nom: p })), { niveau: 'tout', nom: '*' }] };
+      ...provinces.map(province), { niveau: 'tout', nom: '*' }] };
   }
   if (u.role === 'direction_regionale') {
     const regs = (await pool.query(`SELECT DISTINCT r.id, r.code, r.nom, r.nom_en, r.chrono_provincial FROM utilisateur_directions ud JOIN directions_regionales d ON d.id = ud.direction_id AND d.actif
@@ -48,17 +63,42 @@ async function perimetres(pool, u) {
   const regs = (await pool.query(`SELECT DISTINCT r.id, r.code, r.nom, r.nom_en, r.chrono_provincial FROM etablissements e JOIN regions r ON r.id = e.region_id
     WHERE e.id = ANY($1::int[]) AND r.chrono_regional`, [u.etabs || []])).rows;
   const groupes = (await pool.query(`SELECT DISTINCT g.id, g.nom FROM etablissements e JOIN groupes_ressources g ON g.id = e.groupe_id WHERE e.id = ANY($1::int[])`, [u.etabs || []])).rows;
-  return { niveaux: [...niveaux, ...groupes.map((g) => ({ niveau: 'groupe', id: g.id, nom: g.nom })), ...regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en })), ...provincesDe(regs)] };
+  const reseaux = [];
+  for (const id of (u.etabs || []).map(Number)) {
+    const n = (await partenairesDe(pool, id)).length;
+    if (n) reseaux.push({ niveau: 'reseau', id, nom: (await pool.query('SELECT nom FROM etablissements WHERE id = $1', [id])).rows[0]?.nom, n });
+  }
+  return { niveaux: [...niveaux, ...groupes.map((g) => ({ niveau: 'groupe', id: g.id, nom: g.nom })), ...reseaux, ...regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en })), ...provincesDe(regs)] };
 }
 /** Niveau province : seulement si SH a activé « Chrono provincial » sur la région de l'utilisateur (case de la fiche région). */
+const PROVINCES = { 'CA-QC': ['Québec', 'Quebec'], 'CA-ON': ['Ontario', 'Ontario'], 'CA-NB': ['Nouveau-Brunswick', 'New Brunswick'], 'CA-MB': ['Manitoba', 'Manitoba'] };
+const province = (p) => ({ niveau: 'province', code: p, nom: PROVINCES[p]?.[0] || p, nom_en: PROVINCES[p]?.[1] || p });
 function provincesDe(regs) {
-  return [...new Set(regs.filter((r) => r.chrono_provincial).map((r) => r.code.split('-').slice(0, 2).join('-')))].map((p) => ({ niveau: 'province', code: p, nom: p }));
+  return [...new Set(regs.filter((r) => r.chrono_provincial).map((r) => r.code.split('-').slice(0, 2).join('-')))].map(province);
 }
 
 /** Établissements du périmètre demandé, après contrôle des droits. */
 async function etablissementsDe(pool, u, q) {
   const niveaux = (await perimetres(pool, u)).niveaux;
   const niveau = String(q.niveau || '');
+  // Mon établissement (cartes de l'accueil) : seulement un de SES établissements ; même moteur, même calcul
+  if (niveau === 'etablissement') {
+    const id = Number(q.id);
+    if (!(u.etabs || []).map(Number).includes(id) && !(u.gestionnaire || u.role === 'gestionnaire')) throw new ErreurHttp(403, 'perimetre_interdit');
+    const etabs = (await pool.query(`SELECT e.id, e.code, e.nom, e.ville, e.type_etablissement, e.latitude, e.longitude, e.region_id, e.groupe_id, e.module_actif,
+        e.urgence_statut_declare AS urgence_statut FROM etablissements e WHERE e.actif AND e.id = $1`, [id])).rows;
+    if (!etabs.length) throw new ErreurHttp(404, 'etab_introuvable');
+    return { niveau: { niveau: 'etablissement', id, nom: etabs[0].nom }, etabs };
+  }
+  if (niveau === 'reseau') {
+    const id = Number(q.id);
+    const ok = niveaux.find((n) => n.niveau === 'reseau' && Number(n.id) === id);
+    if (!ok) throw new ErreurHttp(403, 'perimetre_interdit');
+    const ids = [id, ...(await partenairesDe(pool, id))];
+    const etabs = (await pool.query(`SELECT e.id, e.code, e.nom, e.ville, e.type_etablissement, e.latitude, e.longitude, e.region_id, e.groupe_id, e.module_actif,
+        e.urgence_statut_declare AS urgence_statut FROM etablissements e WHERE e.actif AND e.id = ANY($1::int[]) ORDER BY e.nom`, [ids])).rows;
+    return { niveau: ok, etabs };
+  }
   const ok = niveaux.find((n) => n.niveau === niveau && (niveau === 'tout' || (niveau === 'province' ? n.code === q.code : Number(n.id) === Number(q.id))));
   if (!ok || niveau === 'etablissement') throw new ErreurHttp(403, 'perimetre_interdit');
   const cond = niveau === 'region' ? ['e.region_id = $1', Number(q.id)] : niveau === 'groupe' ? ['e.groupe_id = $1', Number(q.id)]
@@ -132,7 +172,7 @@ async function calculerVue(pool, u, q = {}) {
     const tr = trs.rows.filter((x) => x.origine_id === e.id || x.destination_id === e.id);
     const derniere = mJ.get(e.id)?.derniere || null;
     const ancien = !derniere || maintenant - new Date(derniere).getTime() > ANCIEN_H * 3600000;
-    return { id: e.id, code: e.code, nom: e.nom, ville: e.ville, type: e.type_etablissement, latitude: e.latitude, longitude: e.longitude, connecte: !!e.module_actif, sien: siens.has(e.id),
+    return { id: e.id, code: e.code, nom: e.nom, ville: e.ville, type: e.type_etablissement, region_id: e.region_id, latitude: e.latitude, longitude: e.longitude, connecte: !!e.module_actif, sien: siens.has(e.id),
       fraicheur: { derniere_activite: derniere, ancienne: ancien, confirme_le: l.confirme_le || null },
       urgences: c.total ? { civieres: c.total, occupees: c.occupees, libres: c.libres, taux: Math.round((c.occupees / c.total) * 100), ambulances_attendues: mP.get(e.id)?.n || 0, statut_declare: e.urgence_statut || null } : null,
       lits: l.total ? { total: l.total, libres: l.libres, confirmees: l.confirmees, reservees: l.reservees, preparation: l.preparation, indisponibles: l.indisponibles, occupes: l.occupes } : null,
@@ -285,11 +325,49 @@ async function detailEtablissement(pool, u, etabId, q = {}) {
   return { etablissement_id: Number(etabId), services };
 }
 
+/**
+ * Cartes « Chrono — Intelligence territoriale » de l'accueil (cahier du 3 déc. 2026) : un résumé par périmètre, calculé par le MÊME moteur
+ * (vue, en cache partagé). Un périmètre non activé est signalé comme tel, jamais rempli de chiffres inventés.
+ */
+async function accueil(pool, u, etabId) {
+  const id = Number(etabId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new ErreurHttp(400, 'parametre_invalide', { nom: 'etablissement_id' });
+  if (!(u.etabs || []).map(Number).includes(id) && !(u.gestionnaire || u.role === 'gestionnaire')) throw new ErreurHttp(403, 'etab_interdit');
+  const autorise = RESP.includes(u.role);
+  const niveaux = autorise ? (await perimetres(pool, u)).niveaux : [];
+  const e = (await pool.query(`SELECT e.nom, e.groupe_id, e.region_id, r.code AS region_code, r.chrono_regional, r.chrono_provincial FROM etablissements e LEFT JOIN regions r ON r.id = e.region_id WHERE e.id = $1`, [id])).rows[0] || {};
+  const prov = e.region_code ? e.region_code.split('-').slice(0, 2).join('-') : null;
+  const choix = {
+    etablissement: { niveau: 'etablissement', id, nom: e.nom },
+    groupe: niveaux.find((n) => n.niveau === 'groupe' && Number(n.id) === Number(e.groupe_id)) || null,
+    reseau: niveaux.find((n) => n.niveau === 'reseau' && Number(n.id) === id) || null,
+    region: niveaux.find((n) => n.niveau === 'region' && Number(n.id) === Number(e.region_id)) || null,
+    province: niveaux.find((n) => n.niveau === 'province' && n.code === prov) || null,
+  };
+  const raison = (k) => (!autorise ? 'role' : k === 'groupe' ? (e.groupe_id ? 'role' : 'aucun_groupe') : k === 'reseau' ? 'aucun_partenaire'
+    : k === 'region' ? (e.chrono_regional ? 'role' : 'non_active') : k === 'province' ? (e.chrono_provincial ? 'role' : 'non_active') : null);
+  const cartes = await Promise.all(Object.entries(choix).map(async ([k, n]) => {
+    if (!n) return { perimetre: k, actif: false, raison: raison(k) };
+    try {
+      const v = await vue(pool, u, { niveau: n.niveau, id: n.id, code: n.code });
+      const t = v.totaux; const regions = new Set(v.etablissements.map((x) => x.region_id).filter(Boolean)).size;
+      return { perimetre: k, actif: true, cible: { niveau: n.niveau, id: n.id ?? null, code: n.code ?? null, nom: n.nom ?? null },
+        totaux: { etablissements: t.etablissements, connectes: t.connectes, anciens: t.anciens, hopitaux: t.hopitaux, chsld: t.chsld, autres: t.autres, transporteurs: t.transporteurs,
+          lits_hopital_libres: t.lits_hopital_libres, places_chsld_libres: t.places_chsld_libres, places_reservees: t.places_reservees, chambres_preparation: t.chambres_preparation,
+          civieres_libres: t.civieres_libres, civieres_occupees: t.civieres_occupees, ambulances_attendues: t.ambulances_attendues, nsa: t.nsa, admissions_prevues: t.admissions_prevues,
+          transports_attente: t.transports_attente, transports_actifs: t.transports_actifs, vigilance: t.vigilance, escalade: t.escalade, regions },
+        interventions: (v.interventions || []).length, recommandation: (v.interventions || []).find((x) => x.recommandation)?.recommandation || null, calcule_le: v.maintenant };
+    } catch (err) { return { perimetre: k, actif: false, raison: err.statut === 403 ? 'role' : 'indisponible' }; }
+  }));
+  return { etablissement_id: id, cartes };
+}
+
 function brancher(api, pool, route) {
+  api.get('/chrono/regional/accueil', route((req) => accueil(pool, req.utilisateur, req.query.etablissement_id)));
   api.get('/chrono/regional/etablissement/:id', route((req) => detailEtablissement(pool, req.utilisateur, Number(req.params.id), req.query)));
   api.get('/chrono/regional/rapport', route((req) => rapport(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/perimetres', route((req) => perimetres(pool, req.utilisateur)));
   api.get('/chrono/regional', route((req) => vue(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/nsa', route((req) => nsaNominatif(pool, req.utilisateur, req.query)));
 }
-module.exports = { perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };
+module.exports = { accueil, partenairesDe, perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };

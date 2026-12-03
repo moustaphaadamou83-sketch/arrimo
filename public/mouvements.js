@@ -62,7 +62,7 @@
     v.querySelector('[data-mvt-demander]').onclick = () => demanderTransfert(o);
     // Rapport opérationnel : la vue affichée, en CSV (référence seulement ; aucune donnée clinique)
     v.querySelector('[data-mvt-csv]').onclick = () => {
-      const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+      const q = (x) => `"${String(x ?? '').replace(/^([=+\-@\t\r])(?!\d)/, "'$1").replace(/"/g, '""')}"`;
       const lignes = [['numero', 'type', 'sens', 'etat', 'statut', 'reference', 'origine', 'destination', 'prochaine_action', 'a_faire_par', 'cree_le', 'depart_reel', 'arrivee_reelle', 'prevu_le'].join(';'),
         ...vus.map((x) => [x.numero, T(`types.${x.type}`), x.sens, T(`etats.${x.etat}`), x.statut, x.personne?.reference, x.origine, x.destination, x.prochaine_action, x.agit, x.cree_le, x.depart_reel, x.arrivee_reelle, x.prevu_le].map(q).join(';'))];
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));

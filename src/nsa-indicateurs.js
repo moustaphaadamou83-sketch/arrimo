@@ -81,7 +81,7 @@ const ENTETES = {
     refus: 'Refusals', delai_place_jours: 'Time to a place (days)', lits_liberes: 'Beds freed', ressource: 'Care setting', type: 'Type', places_proposees: 'Places offered',
     admissions: 'Admissions', reponse_mediane_h: 'Median response (h)', motif: 'Refusal reason', nombre: 'Count' },
 };
-const cellule = (v) => { const t = v == null ? '' : String(v); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+const cellule = (v) => require('./csv').cellule(v);
 function csv(ind, langue = 'fr') {
   const E = ENTETES[langue] || ENTETES.fr; const L = [];
   const cols = ['nouveaux_nsa', 'sorties', 'jours_nsa_moyens', 'demandes', 'refus', 'delai_place_jours', 'lits_liberes'];

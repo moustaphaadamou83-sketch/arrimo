@@ -108,7 +108,7 @@ async function suivi(pool, u, etabId, langue) {
   return { etablissement_id: id, personnes: lignes, par_role: Object.values(parRole), par_module: Object.values(parModule), satisfaction: sat };
 }
 function csv(s, langue) {
-  const en = L(langue) === 'en'; const c = (v) => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const en = L(langue) === 'en'; const c = require('./csv').cellule;
   const tete = en ? ['Name', 'Role', 'Paths', 'Lessons', 'Watched', 'Practised', 'Passed', 'Needs help', 'Super-user', 'Last activity'] : ['Nom', 'Rôle', 'Parcours', 'Capsules', 'Vues', 'Pratiquées', 'Réussies', 'Besoin d’aide', 'Superutilisateur', 'Dernière activité'];
   const oui = en ? 'yes' : 'oui'; const non = en ? 'no' : 'non';
   const lignes = s.personnes.map((x) => [x.nom, x.role, x.parcours.join(' + '), x.total, x.vues, x.pratiquees, x.reussies, x.besoin_aide ? oui : non, x.superutilisateur ? oui : non, x.derniere_activite ? new Date(x.derniere_activite).toISOString().slice(0, 10) : ''].map(c).join(';'));

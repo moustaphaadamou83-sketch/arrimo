@@ -108,7 +108,7 @@ async function tableau(pool, u, q = {}) {
 
 function csv(t, langue = 'fr') {
   const en = langue === 'en'; const v = (x) => (x && x.masque ? '<5' : x == null ? '' : String(x));
-  const champ = (s) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const champ = (s) => require('./csv').cellule(s);
   const tete = en ? ['Facility', 'Region', 'Chrono visits', 'Door median (min)', 'Transfers requested', 'Transfers received', 'Transfers declined', 'Decision median (min)', 'ALC open', 'ALC median days', 'Free places']
     : ['Établissement', 'Région', 'Passages Chrono', 'Porte médiane (min)', 'Transferts demandés', 'Transferts reçus', 'Transferts refusés', 'Décision médiane (min)', 'NSA ouverts', 'Jours NSA médians', 'Places libres'];
   const lignes = t.etablissements.map((l) => [l.nom, l.region || '', v(l.chrono_passages), v(l.chrono_porte_mediane_min), v(l.transferts), v(l.transferts_recus), v(l.transferts_refuses), v(l.transferts_decision_mediane_min), v(l.nsa_actifs), v(l.nsa_jours_median), v(l.places_libres)].map(champ).join(';'));

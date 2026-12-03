@@ -765,7 +765,7 @@ function indicateursCsv(ind) {
   });
   plat(ind);
   // Une cellule qui commence par = + - @ (hors nombre) serait évaluée comme une formule par le tableur : préfixée d'une apostrophe.
-  const cellule = (x) => { const v = String(x); return /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? `'${v}` : v; };
+  const cellule = (x) => require('./csv').neutraliser(x);
   return lignes.map((l) => l.map((x) => `"${cellule(x).replace(/"/g, '""')}"`).join(';')).join('\n');
 }
 

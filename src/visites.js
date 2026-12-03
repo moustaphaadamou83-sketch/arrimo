@@ -165,7 +165,7 @@ async function rapport(pool, u, q = {}) {
 function csv(r, langue = 'fr') {
   const en = langue === 'en';
   const tete = en ? ['Residence', 'Provider', 'Visit type', 'Planned', 'Done', 'Missed', 'Care given by the residence'] : ['Résidence', 'Prestataire', 'Type de visite', 'Prévues', 'Faites', 'Manquées', 'Soins donnés par la résidence'];
-  const champ = (s) => { const x = String(s ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const champ = (s) => require('./csv').cellule(s);
   return `﻿${[tete.join(';'), ...r.lignes.map((l) => [l.residence, l.prestataire, l.type_visite, l.prevues, l.faites, l.manquees, l.soins_rpa].map(champ).join(';'))].join('\r\n')}\r\n`;
 }
 async function prestataires(pool, u, etabId) {
