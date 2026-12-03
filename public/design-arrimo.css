@@ -596,3 +596,14 @@ body.chrono-autonome #ecran-app > * { grid-column: 1 / -1 !important; }
 #b-og-voix .ogv-point { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--succes); box-shadow: 0 0 0 2px var(--carte); display: none; }
 #b-og-voix.ogv-actif .ogv-point { display: block; }
 @media (prefers-reduced-motion: reduce) { #b-og-voix.ogv-parle .ogv-b { animation: none; } }
+/* OG Voix : lecteur du bulletin (module en cours, progression, contrôles) */
+.ogv-lecteur { border: 1px solid var(--bordure); border-radius: var(--rayon-carte); padding: 10px 12px; background: var(--doux); display: flex; flex-direction: column; gap: 6px; }
+.ogv-l-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.ogv-l-mod { font-weight: 700; color: var(--principal); }
+.ogv-l-prog { font-size: var(--t-libelle); font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--carte); color: var(--texte-2); }
+.ogv-l-texte { margin: 0; font-size: var(--t-note); line-height: 1.4; max-height: 7.2em; overflow: auto; overflow-wrap: anywhere; }
+.ogv-l-btns { display: flex; flex-wrap: wrap; gap: 6px; } .ogv-l-btns .btn { min-height: 32px; padding: 0 10px; font-size: var(--t-note); }
+.ogv-reglages-d > summary { cursor: pointer; font-weight: 600; }
+.ogv-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 6px 10px; }
+.ogv-histo details { border-top: 1px solid var(--bordure); padding: 4px 0; } .ogv-histo summary { cursor: pointer; font-weight: 600; font-size: var(--t-note); }
+.ogv-histo ol { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--t-note); }

@@ -183,6 +183,11 @@ test('OG Voix : bulletin structuré (sans nom ni donnée clinique), permissions 
   const r = await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.h1}`);
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.texte, /OG/); assert.ok(typeof r.body.faits.lits_libres === 'number');
+  // Bulletin module par module : chaque section a un module, un titre, un texte, un écran à ouvrir ; aucun module en double
+  const mods = r.body.sections.map((x) => x.module);
+  assert.ok(mods.includes('capacites') && mods.includes('pilotage') && mods.includes('personnel'), JSON.stringify(mods));
+  assert.strictEqual(new Set(mods).size, mods.length);
+  assert.ok(r.body.sections.every((x) => x.titre && x.texte && x.vue && typeof x.action === 'boolean'));
   const reg = await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.h1}&perimetre=region:${ids.region}`);
   assert.strictEqual(reg.status, 200); assert.match(reg.body.texte, /établissements suivis|facilities/);
   assert.strictEqual((await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.mb}`)).status, 403, 'autre établissement');

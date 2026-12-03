@@ -237,6 +237,19 @@
     const contexte = etat.ctx; const token = etat.token; const revision = sequence;
     const entretien = estEntretien();
     const valide = () => panneau.open && revision === sequence && contexte === etat.ctx && token === etat.token;
+    // Navigation intelligente (4 déc. 2026) : « emmène-moi dans… », « montre-moi… », « montre-les-moi » → l'écran s'ouvre réellement (écrans autorisés seulement)
+    const nav = window.ArrimoOgNavigation?.detecter(q);
+    if (nav) {
+      message(qBrute, true); champ.value = '';
+      const en = String(langueQ).startsWith('en');
+      const txt = nav.refuse ? (en ? `This screen is not available for your account (${nav.libelle}).` : `Cet écran n’est pas disponible pour votre compte (${nav.libelle}).`)
+        : `${en ? `Opening ${nav.libelle}` : `Je vous ouvre ${nav.libelle}`}${nav.recherche ? (en ? `, filtered on « ${nav.recherche} »` : `, filtré sur « ${nav.recherche} »`) : ''}${nav.perimetre ? '' : ''}.`;
+      message(txt, false, 'local');
+      window.dispatchEvent(new CustomEvent('arrimo:og-reponse', { detail: { texte: txt, langue: en ? 'en' : 'fr', voix: !!source, sensible: false } }));
+      if (!nav.refuse) await window.ArrimoOgNavigation.aller(nav);
+      return;
+    }
+    window.ArrimoOgNavigation?.memoriser(q);
     occupe = true; envoyer.disabled = true;
     const bulle = message(qBrute, true); champ.value = '';
     if (source === 'message_vocal') { const n = document.createElement('span'); n.className = 'og-source'; n.textContent = O('message_vocal'); bulle.append(n); }
