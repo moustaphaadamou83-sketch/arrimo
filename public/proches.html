@@ -19,7 +19,8 @@
   body.portail { font-size: 18px; }
   .portail main { max-width: 720px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
   .portail .btn { min-height: 52px; font-size: 18px; padding: 0 20px; }
-  .portail input, .portail select, .portail textarea { min-height: 52px; font-size: 18px; width: 100%; }
+  .portail input:not([type="radio"]):not([type="checkbox"]), .portail select, .portail textarea { min-height: 52px; font-size: 18px; width: 100%; }
+  .portail input[type="radio"], .portail input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color: var(--principal-plein); }
   .portail textarea { min-height: 120px; }
   .portail .tete { background: var(--principal-plein); color: #fff; padding: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .portail .tete h1 { font-size: 22px; margin: 0; color: #fff; }

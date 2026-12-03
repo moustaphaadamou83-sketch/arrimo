@@ -1423,3 +1423,6 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .rg-detail > td { background: var(--fond, #F5F8FA); } .rg-services { width: 100%; font-size: .92em; } .rg-services th, .rg-services td { padding: 3px 8px; text-align: left; }
 .qualite-detaillee .q-etat { font-size: var(--t-note); line-height: 1.3; }
 .qualite-detaillee .q-explic { font-weight: 400; color: var(--texte-2-fond); }
+/* Cases à cocher et boutons radio (contrôle visuel du 3 déc. 2026) : jamais étirés par la règle générale des champs (portail des proches). */
+input[type="radio"], input[type="checkbox"] { width: auto; min-width: 0; height: auto; min-height: 0; display: inline-block; padding: 0; margin: 0 6px 0 0; vertical-align: middle; flex: none; }
+label.case { display: inline-flex; align-items: center; gap: 6px; }
