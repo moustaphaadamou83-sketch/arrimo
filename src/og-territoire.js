@@ -16,6 +16,9 @@ const memoriser = (u, e, x) => { MEMOIRE.set(`${u.id}:${e}`, { ...x, t: Date.now
 const PERIMETRES = [['province', /(provinc|provincial|toute la province|province-wide)/], ['region', /(region|regional|territoire|territory|dans la region|in (the|our|my) region)/],
   ['reseau', /(reseau|partenaire|partner|network)/], ['groupe', /(groupe|group\b|notre groupe|our group)/], ['etablissement', /(mon etablissement|notre etablissement|ici\b|chez nous|my facility|our facility|in my hospital|dans mon hopital)/]];
 const SUJETS = [
+  ['tendance', /(evolu|tendance|trend|depuis hier|par rapport a hier|compared to yesterday|cette semaine|semaine (derniere|precedente)|last week|this week|ce mois|last month|since yesterday)/],
+  ['transports', /(ambulances? (disponibles?|en mission)|vehicules?|vehicles?|missions?|transports? (non affectes?|en attente|planifies?)|unassigned|ccs\b|transporteurs?)/],
+  ['urgences', /(urgences?|emergenc|\bed\b|civieres?|stretchers?|offload|ambulances? (a la porte|attendues?|annoncees?))/],
   ['resume', /(resume|synthese|bulletin|que se passe|what is happening|what s happening|summary|situation (actuelle|generale)|overview)/],
   ['comparer', /(compar|versus|\bvs\b|par rapport)/],
   ['pression', /(pression|sature|saturation|deborde|surcharg|under pressure|overcrowd|busiest|risque de saturation)/],
@@ -50,7 +53,7 @@ async function repondre(pool, u, etabId, question, L = 'fr') {
   const portee = PERIMETRES.some(([, re]) => re.test(qn));
   if (!sujet && suite) sujet = km(qn) ? 'places' : /(depuis|how long)/.test(qn) ? 'depuis' : mem.sujet;
   // Ne prend la main que pour ses sujets : les autres questions restent aux outils existants d'OG
-  if (!sujet || (!portee && !suite && !['resume', 'comparer', 'connectes', 'previsions'].includes(sujet) && !(sujet === 'pression' && /(etablissement|hopita|facilit|hospital)/.test(qn)))) return null;
+  if (!sujet || (!portee && !suite && !['resume', 'comparer', 'connectes', 'previsions', 'tendance'].includes(sujet) && !(sujet === 'pression' && /(etablissement|hopita|facilit|hospital)/.test(qn)))) return null;
   const heure = () => new Date().toLocaleTimeString(en ? 'en-CA' : 'fr-CA', { hour: '2-digit', minute: '2-digit', timeZone: process.env.ARRIMO_FUSEAU || 'America/Toronto' });
 
   if (sujet === 'taches' || sujet === 'resume') {
@@ -100,6 +103,27 @@ async function repondre(pool, u, etabId, question, L = 'fr') {
       const j = Number((qn.match(/(\d{1,3}) ?(jours|days|j\b)/) || [])[1]) || null;
       lignes = v.etablissements.filter((x) => x.nsa && typeof x.nsa.patients === 'number' && x.nsa.patients > 0);
       reponse = `${T(`Patients NSA dans ${nomP} : ${typeof t.nsa === 'number' ? t.nsa : '< 5'} au total.`, `ALC patients in ${nomP}: ${typeof t.nsa === 'number' ? t.nsa : '< 5'} in total.`)}${lignes.length ? `\n${lignes.slice(0, 12).map((x) => `• ${x.nom} — ${x.nsa.patients} NSA${typeof x.nsa.prolonges === 'number' && x.nsa.prolonges ? T(`, dont ${x.nsa.prolonges} depuis plus de 30 jours`, `, ${x.nsa.prolonges} over 30 days`) : ''}${x.nsa.mediane_j != null ? T(` · médiane ${x.nsa.mediane_j} j`, ` · median ${x.nsa.mediane_j} d`) : ''}`).join('\n')}` : ''}${j ? T(`\nLe détail par patient (plus de ${j} jours) est dans Chrono › NSA, pour vos établissements seulement.`, `\nThe per-patient detail (over ${j} days) is in Chrono › ALC, for your facilities only.`) : ''}\n${T('Les petits effectifs d’un autre établissement sont masqués (< 5).', 'Small counts from another facility are masked (< 5).')}`;
+      break;
+    }
+    case 'urgences':
+      lignes = v.etablissements.filter((x) => x.urgences).sort((a, b) => b.urgences.taux - a.urgences.taux);
+      reponse = lignes.length ? `${T(`Urgences dans ${nomP} : ${t.civieres_occupees} civières occupées, ${t.civieres_libres} libres, ${t.ambulances_attendues} ambulances annoncées.`, `Emergency departments in ${nomP}: ${t.civieres_occupees} occupied stretchers, ${t.civieres_libres} free, ${t.ambulances_attendues} ambulances announced.`)}\n${lignes.slice(0, 12).map((x) => `• ${x.nom} — ${x.urgences.taux} % (${x.urgences.occupees}/${x.urgences.civieres} ${T('civières', 'stretchers')}, ${x.urgences.libres} ${T('libres', 'free')})${x.urgences.ambulances_attendues ? T(`, ${x.urgences.ambulances_attendues} ambulances annoncées`, `, ${x.urgences.ambulances_attendues} ambulances announced`) : ''}${x.urgences.statut_declare ? ` · ${x.urgences.statut_declare}` : ''}${dist(x)}`).join('\n')}\n${T('La destination d’une ambulance relève des règles de destination et de la décision clinique.', 'Ambulance destination follows destination rules and clinical decision.')}`
+        : T('Aucune urgence connectée dans ce périmètre.', 'No connected emergency department in this scope.');
+      break;
+    case 'transports': {
+      const orgs = v.organisations || [];
+      reponse = `${T(`Transports dans ${nomP} : ${t.transports_attente} en attente, ${t.transports_actifs} en cours.`, `Transport in ${nomP}: ${t.transports_attente} waiting, ${t.transports_actifs} under way.`)}${orgs.length ? `\n${orgs.map((o) => `• ${o.nom} — ${o.vehicules} ${T('véhicules', 'vehicles')} : ${o.disponibles} ${T('disponibles', 'available')}, ${o.en_mission} ${T('en mission', 'on a mission')}, ${o.immobilises} ${T('immobilisés', 'held up')}`).join('\n')}` : ''}${(v.transports || []).filter((d) => d.non_affecte || d.statut === 'demandee').length ? T(`\nNon affectés : ${(v.transports || []).filter((d) => d.statut === 'demandee' && !d.unite).map((d) => d.numero).slice(0, 8).join(', ') || 'aucun'}.`, `\nUnassigned: ${(v.transports || []).filter((d) => d.statut === 'demandee' && !d.unite).map((d) => d.numero).slice(0, 8).join(', ') || 'none'}.`) : ''}\n${T('L’affectation relève du CCS ou du transporteur habilité ; OG ne remplace pas la répartition des secours.', 'Assignment belongs to dispatch or the authorised carrier; OG does not replace emergency dispatch.')}`;
+      break;
+    }
+    case 'tendance': {
+      const reg = c.niveau === 'region' ? c : await cible(pool, u, etabId, 'region', null);
+      if (reg.refuse) { reponse = T('L’évolution se mesure sur les instantanés quotidiens de la région, qui n’est pas activée ou pas autorisée pour vous.', 'Trends are measured on the region’s daily snapshots, which is not enabled or not authorised for you.'); break; }
+      const jours = /(mois|month)/.test(qn) ? 30 : /(hier|yesterday)/.test(qn) ? 2 : 7;
+      const r = await cr.rapport(pool, { ...u, langue: L }, { niveau: 'region', id: reg.id, jours });
+      const lib = { nsa: T('NSA', 'ALC'), civieres_occupees: T('civières occupées', 'occupied stretchers'), lits_hopital_libres: T('lits hospitaliers libres', 'free hospital beds'), places_chsld_libres: T('places d’hébergement libres', 'free residential places'), transports_attente: T('transports en attente', 'transports waiting'), escalade: T('escalades', 'escalations') };
+      const lignesT = Object.entries(lib).map(([k, l]) => { const x = r.tendance[k]; return x && x.mesures >= 2 ? `• ${l} : ${x.premier} → ${x.dernier} (${T('moyenne', 'average')} ${x.moyenne}, ${x.mesures} ${T('jours mesurés', 'days measured')})` : null; }).filter(Boolean);
+      reponse = lignesT.length ? `${T(`Évolution sur ${jours} jours (instantanés quotidiens mesurés, région) :`, `Trend over ${jours} days (measured daily snapshots, region):`)}\n${lignesT.join('\n')}\n${T('Ce sont des faits mesurés ; une cause n’est pas déduite de ces chiffres.', 'These are measured facts; no cause is inferred from them.')}`
+        : T('Pas assez d’instantanés quotidiens mesurés pour cette période : je ne peux pas décrire une évolution sans données.', 'Not enough measured daily snapshots for this period: I cannot describe a trend without data.');
       break;
     }
     case 'demandes':

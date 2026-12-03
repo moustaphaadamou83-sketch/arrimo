@@ -85,9 +85,20 @@ function brancher(api, pool, route, entier, options = {}) {
     const b = req.body || {};
     const p = { consentement: b.consentement === true, langue: ['auto', 'fr', 'en'].includes(b.langue) ? b.langue : null, automatique: b.automatique === true };
     if (p.langue == null || (b.consentement != null && typeof b.consentement !== 'boolean') || (b.automatique != null && typeof b.automatique !== 'boolean')) throw new ErreurHttp(400, 'og_reglage_invalide');
-    const r = await pool.query(`UPDATE utilisateurs SET preferences_og = $2::jsonb || jsonb_build_object('modifie_le', now()) WHERE id = $1 RETURNING preferences_og`,
+    const r = await pool.query(`UPDATE utilisateurs SET preferences_og = COALESCE(preferences_og, '{}'::jsonb) || $2::jsonb || jsonb_build_object('modifie_le', now()) WHERE id = $1 RETURNING preferences_og`,
       [req.utilisateur.id, JSON.stringify(p)]);
     return r.rows[0].preferences_og;
+  }));
+  // OG Voix : réglages personnels de la supervision vocale, gardés dans le compte (dans les limites fixées par l'établissement)
+  api.put('/moi/og-supervision', route(async (req) => {
+    const b = req.body || {}; const n = (v, min, max, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d; };
+    const heure = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : '');
+    const per = /^(etablissement|(groupe|reseau|region):\d+|province:[A-Z]{2}-[A-Z]{2})$/.test(String(b.perimetre || '')) ? b.perimetre : 'etablissement';
+    const p = { actif: b.actif === true, evenements: b.evenements !== false, bulletin: b.bulletin !== false, frequence: Math.round(n(b.frequence, 1, 240, 5)), volume: n(b.volume, 0, 1, 0.9),
+      vitesse: n(b.vitesse, 0.6, 1.6, 1), frequence_perso: b.frequence_perso === true, perimetre: per, silence_debut: heure(b.silence_debut), silence_fin: heure(b.silence_fin) };
+    const r = await pool.query(`UPDATE utilisateurs SET preferences_og = COALESCE(preferences_og, '{}'::jsonb) || jsonb_build_object('supervision', $2::jsonb) WHERE id = $1 RETURNING preferences_og`,
+      [req.utilisateur.id, JSON.stringify(p)]);
+    return r.rows[0].preferences_og.supervision;
   }));
   api.post('/moi/premiers-pas', route(async (req) => {
     await pool.query('UPDATE utilisateurs SET premiers_pas_vus = true WHERE id = $1', [req.utilisateur.id]);

@@ -7,7 +7,15 @@
   const CLE = 'arrimo-og-voix-supervision'; const VERROU = 'arrimo-og-voix-verrou'; const ID = Math.random().toString(36).slice(2);
   const DEF = { actif: false, evenements: true, bulletin: true, frequence: 5, volume: 0.9, vitesse: 1, perimetre: 'etablissement', silence_debut: '', silence_fin: '' };
   const lire = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(CLE) || '{}') }; } catch { return { ...DEF }; } };
-  const ecrire = (p) => { try { localStorage.setItem(CLE, JSON.stringify(p)); } catch { /* stockage indisponible */ } };
+  // Réglages gardés dans le COMPTE (PUT /moi/og-supervision) et sur le poste ; le compte fait foi à la connexion
+  let envoi = null;
+  const ecrire = (p) => { try { localStorage.setItem(CLE, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+    clearTimeout(envoi); envoi = setTimeout(() => { if (typeof api === 'function') api('PUT', '/moi/og-supervision', p).catch(() => {}); }, 800); };
+  let regles = null;   // règles de l'établissement (fréquence par défaut, annonces autorisées), reçues avec chaque bulletin
+  let reprise = false;
+  const reprendreCompte = () => { if (reprise || typeof etat === 'undefined' || !etat.moi) return; reprise = true;
+    const c = etat.moi.utilisateur?.preferences_og?.supervision; if (c) { try { localStorage.setItem(CLE, JSON.stringify({ ...lire(), ...c })); } catch { /* */ } programmer(); } };
+  setInterval(reprendreCompte, 1500);
   const L = () => ((document.documentElement.lang || '').startsWith('en') ? 'en' : 'fr');
   const TX = {
     fr: { titre: 'OG — Supervision vocale', ecouter: 'Écouter le résumé', activer: 'Activer la supervision vocale', desactiver: 'Désactiver', pause: 'Pause', reprendre: 'Reprendre',
@@ -75,7 +83,7 @@
     const d = await apiF('GET', `/og/voix/bulletin?etablissement_id=${etab()}&perimetre=${encodeURIComponent(p.perimetre || 'etablissement')}`).catch(() => null); if (!d) return;
     // Changements d'abord, puis la situation
     const ch = faitsPrec ? Object.entries(d.faits).filter(([k, v]) => faitsPrec[k] != null && v != null && v !== faitsPrec[k] && TX[L()].ev[k]).map(([k, v]) => TX[L()].ev[k](faitsPrec[k], v)) : [];
-    faitsPrec = d.faits;
+    faitsPrec = d.faits; if (d.regles) { const avant = JSON.stringify(regles); regles = d.regles; if (avant !== JSON.stringify(regles)) programmer(); }
     annoncer(ch.length ? `${T('changements')} ${ch.join(' ')} ${d.texte}` : d.texte, 4, { forcer });
   }
   /** Annonces événementielles : comparaison légère des faits (une lecture par minute, calcul partagé côté serveur) */
@@ -103,8 +111,9 @@
   function programmer() {
     clearInterval(minBulletin); clearInterval(minEvenements);
     const p = lire(); if (!p.actif) return;
-    if (p.bulletin) minBulletin = setInterval(() => bulletin(), Math.max(1, Number(p.frequence) || 5) * 60000);
-    if (p.evenements) minEvenements = setInterval(evenements, 60000);
+    const freq = p.frequence_perso ? Number(p.frequence) : Number(regles?.frequence_defaut_min || p.frequence);
+    if (p.bulletin) minBulletin = setInterval(() => bulletin(), Math.max(1, freq || 5) * 60000);
+    if (p.evenements && regles?.annonces !== false) minEvenements = setInterval(evenements, 60000);
   }
 
   /* ---------- Panneau ---------- */
@@ -137,8 +146,8 @@
     panneau.querySelector('[data-ogv="reecouter"]').onclick = () => { if (dernierTexte) { window.speechSynthesis?.cancel(); enLecture = false; lireTexte(dernierTexte); } };
     panneau.querySelector('#ogv-ev').onchange = (e) => maj('evenements', e.target.checked);
     panneau.querySelector('#ogv-bu').onchange = (e) => maj('bulletin', e.target.checked);
-    panneau.querySelector('#ogv-freq').onchange = (e) => maj('frequence', Number(e.target.value));
-    panneau.querySelector('#ogv-perso').onchange = (e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 240) { maj('frequence', v); rendre(); } };
+    panneau.querySelector('#ogv-freq').onchange = (e) => { ecrire({ ...lire(), frequence: Number(e.target.value), frequence_perso: true }); programmer(); };
+    panneau.querySelector('#ogv-perso').onchange = (e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 240) { ecrire({ ...lire(), frequence: v, frequence_perso: true }); programmer(); rendre(); } };
     panneau.querySelector('#ogv-per').onchange = (e) => { faitsPrec = null; maj('perimetre', e.target.value); };
     panneau.querySelector('#ogv-vol').onchange = (e) => maj('volume', Number(e.target.value));
     panneau.querySelector('#ogv-vit').onchange = (e) => maj('vitesse', Number(e.target.value));

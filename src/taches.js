@@ -14,6 +14,8 @@ const TYPES_INTERVENTION = ['courant', 'apres_depart', 'desinfection', 'preparat
 const DEFAUTS = {
   taches: { echeance_defaut_min: 120, prioritaire_avant_min: 60, notifier_attribution: true, attribution_auto: 'aucune' },
   nettoyage: { delai_nettoyage_min: 60, types_intervention: TYPES_INTERVENTION },
+  // OG Voix (3 déc. 2026) : règles de l'établissement ; chaque personne personnalise dans ces limites
+  og_voix: { frequence_defaut_min: 5, roles: ['gestionnaire', 'admin_etab', 'coordonnateur', 'equipe_soins', 'entretien'], annonces: true },
 };
 async function lireParametres(db, etabId, module) {
   const r = (await db.query('SELECT valeurs FROM parametres_modules WHERE etablissement_id = $1 AND module = $2', [etabId, module]).catch(() => ({ rows: [] }))).rows[0];
@@ -34,6 +36,11 @@ async function enregistrerParametres(pool, u, module, b = {}) {
   const entier = (v, min, max, nom) => { const n = Number(v); if (!Number.isInteger(n) || n < min || n > max) throw new ErreurHttp(400, 'parametre_invalide', { nom }); return n; };
   const v = b.valeurs || {}; let val;
   if (module === 'taches') val = { echeance_defaut_min: entier(v.echeance_defaut_min, 0, 2880, 'echeance_defaut_min'), prioritaire_avant_min: entier(v.prioritaire_avant_min, 0, 1440, 'prioritaire_avant_min'), notifier_attribution: v.notifier_attribution !== false, attribution_auto: v.attribution_auto === 'seul_agent' ? 'seul_agent' : 'aucune' };
+  else if (module === 'og_voix') {
+    const ROLES_OGV = ['gestionnaire', 'admin_etab', 'coordonnateur', 'equipe_soins', 'entretien'];
+    const roles = Array.isArray(v.roles) ? [...new Set(v.roles.filter((x) => ROLES_OGV.includes(x)))] : [];
+    val = { frequence_defaut_min: entier(v.frequence_defaut_min, 1, 240, 'frequence_defaut_min'), roles, annonces: v.annonces !== false };
+  }
   else {
     const types = Array.isArray(v.types_intervention) ? [...new Set(v.types_intervention.filter((x) => TYPES_INTERVENTION.includes(x)))] : [];
     if (!types.length) throw new ErreurHttp(400, 'parametre_invalide', { nom: 'types_intervention' });

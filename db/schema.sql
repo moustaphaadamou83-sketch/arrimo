@@ -2480,12 +2480,15 @@ ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS assigne_a int REFERENCES utilis
 -- Paramètres propres aux modules (cahier Personnel & Tâches, section 19) : par établissement, distincts des paramètres généraux
 CREATE TABLE IF NOT EXISTS parametres_modules (
   etablissement_id int  NOT NULL REFERENCES etablissements(id),
-  module           text NOT NULL CHECK (module IN ('taches', 'nettoyage')),
+  module           text NOT NULL CHECK (module IN ('taches', 'nettoyage', 'og_voix')),
   valeurs          jsonb NOT NULL DEFAULT '{}'::jsonb,
   maj_par          int REFERENCES utilisateurs(id),
   maj_le           timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (etablissement_id, module)
 );
+-- OG Voix (4 déc. 2026) : règles de l'établissement ; contrainte élargie sur les bases existantes
+ALTER TABLE parametres_modules DROP CONSTRAINT IF EXISTS parametres_modules_module_check;
+ALTER TABLE parametres_modules ADD CONSTRAINT parametres_modules_module_check CHECK (module IN ('taches', 'nettoyage', 'og_voix'));
 -- Arrimo Connect : conversations de groupe autorisées (membres du même établissement) ; lisibles par les participants seulement
 CREATE TABLE IF NOT EXISTS connect_participants (
   fil_id         int NOT NULL REFERENCES connect_messages(id),

@@ -12,7 +12,7 @@
       tous_types: 'Tous les types', toutes: 'Toutes', filtre_type: 'Type', filtre_vue: 'Afficher', attribuer: 'Attribuer', file: 'File du rôle (non attribuée)', attribuee: 'Tâche attribuée.', a_qui: 'Attribuer à',
       ty: { entretien: 'Entretien', preparation_chambre: 'Préparation de chambre', administratif: 'Administratif', transmission: 'Transmission', relance: 'Relance', nettoyage: 'Nettoyage' },
       params: 'Paramètres du module', params_intro: 'Propres à cet établissement ; distincts des paramètres généraux de la plateforme.', p_taches: 'Personnel et tâches', p_nett: 'Nettoyage',
-      echeance_defaut_min: 'Échéance par défaut d’une nouvelle tâche (minutes, 0 = aucune)', prioritaire_avant_min: 'Tâche prioritaire quand l’échéance est à moins de (minutes)',
+      frequence_defaut_min: 'Bulletin OG Voix par défaut (minutes)', echeance_defaut_min: 'Échéance par défaut d’une nouvelle tâche (minutes, 0 = aucune)', prioritaire_avant_min: 'Tâche prioritaire quand l’échéance est à moins de (minutes)',
       notifier_attribution: 'Notifier la personne à qui une tâche est attribuée', attribution_auto: 'Attribution automatique', auto_aucune: 'Aucune : file du rôle, attribuée par un responsable', auto_seul: 'À la seule personne active du rôle, s’il n’y en a qu’une', delai_nettoyage_min: 'Délai cible d’un nettoyage (minutes) ; au-delà, il est en retard',
       types_intervention: 'Types d’intervention applicables', enregistrer: 'Enregistrer', enregistre: 'Paramètres enregistrés.', lecture: 'Lecture seule : seuls l’administration et la coordination modifient.',
       ti: { courant: 'Nettoyage courant', apres_depart: 'Nettoyage après départ', desinfection: 'Désinfection', preparation_chambre: 'Préparation de chambre', preparation_materielle: 'Préparation matérielle', verification: 'Vérification de remise en état' } },
@@ -24,7 +24,7 @@
       tous_types: 'All types', toutes: 'All', filtre_type: 'Type', filtre_vue: 'Show', attribuer: 'Assign', file: 'Role queue (unassigned)', attribuee: 'Task assigned.', a_qui: 'Assign to',
       ty: { entretien: 'Housekeeping', preparation_chambre: 'Room preparation', administratif: 'Administrative', transmission: 'Handover', relance: 'Follow-up', nettoyage: 'Cleaning' },
       params: 'Module settings', params_intro: 'Specific to this facility; separate from the platform’s general settings.', p_taches: 'Staff and tasks', p_nett: 'Cleaning',
-      echeance_defaut_min: 'Default due time of a new task (minutes, 0 = none)', prioritaire_avant_min: 'A task is priority when due in less than (minutes)',
+      frequence_defaut_min: 'Default OG Voice bulletin (minutes)', echeance_defaut_min: 'Default due time of a new task (minutes, 0 = none)', prioritaire_avant_min: 'A task is priority when due in less than (minutes)',
       notifier_attribution: 'Notify the person a task is assigned to', attribution_auto: 'Automatic assignment', auto_aucune: 'None: role queue, assigned by a manager', auto_seul: 'To the only active person in the role, if there is just one', delai_nettoyage_min: 'Target cleaning time (minutes); beyond it, it is overdue',
       types_intervention: 'Applicable intervention types', enregistrer: 'Save', enregistre: 'Settings saved.', lecture: 'Read only: only administration and coordination can change them.',
       ti: { courant: 'Routine cleaning', apres_depart: 'Cleaning after departure', desinfection: 'Disinfection', preparation_chambre: 'Room preparation', preparation_materielle: 'Equipment preparation', verification: 'Restoration check' } },
@@ -53,19 +53,27 @@
   }
 
   async function panneauParametres(zone, o, admin) {
-    let pt, pn; try { [pt, pn] = await Promise.all([o.api('GET', `/parametres-modules/taches?etablissement_id=${o.etablissement_id}`), o.api('GET', `/parametres-modules/nettoyage?etablissement_id=${o.etablissement_id}`)]); } catch { zone.remove(); return; }
+    let pt, pn, pv; try { [pt, pn, pv] = await Promise.all([o.api('GET', `/parametres-modules/taches?etablissement_id=${o.etablissement_id}`), o.api('GET', `/parametres-modules/nettoyage?etablissement_id=${o.etablissement_id}`), o.api('GET', `/parametres-modules/og_voix?etablissement_id=${o.etablissement_id}`).catch(() => null)]); } catch { zone.remove(); return; }
     const dis = admin ? '' : ' disabled';
     const num = (id, v, min, max) => `<div class="champ"><label class="lbl" for="mp-${id}">${T(id)}</label><input id="mp-${id}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${v}"${dis}></div>`;
+    const en = (document.documentElement.lang || '').startsWith('en');
+    const ROLES_OGV = { gestionnaire: en ? 'Network manager' : 'Gestionnaire réseau', admin_etab: en ? 'Management' : 'Direction', coordonnateur: en ? 'Coordination' : 'Coordination', equipe_soins: en ? 'Care team' : 'Équipe de soins', entretien: en ? 'Housekeeping' : 'Entretien' };
+    const formVoix = !pv ? '' : `<form data-mp="og_voix"><h3>${en ? 'OG Voice (voice supervision)' : 'OG Voix (supervision vocale)'}</h3><p class="note">${en ? 'Facility rules: each person adjusts their own settings within these limits.' : 'Règles de l’établissement : chaque personne règle son écoute dans ces limites.'}</p>
+        ${num('frequence_defaut_min', pv.valeurs.frequence_defaut_min, 1, 240)}
+        <fieldset><legend class="lbl">${en ? 'Roles allowed' : 'Rôles autorisés'}</legend>${Object.entries(ROLES_OGV).map(([k, l]) => `<label class="case"><input type="checkbox" name="mp-ogv-role" value="${k}"${pv.valeurs.roles.includes(k) ? ' checked' : ''}${dis}> ${e(l)}</label>`).join(' ')}</fieldset>
+        <label class="case"><input type="checkbox" id="mp-annonces"${pv.valeurs.annonces ? ' checked' : ''}${dis}> ${en ? 'Event announcements allowed' : 'Annonces des événements autorisées'}</label>
+        ${admin ? `<p><button class="btn pri" type="submit">${T('enregistrer')}</button></p>` : ''}</form>`;
     zone.innerHTML = `<details class="panneau-c mt-params"><summary><b><svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-settings"/></svg> ${T('params')}</b></summary><p class="note">${T('params_intro')}${admin ? '' : ` ${T('lecture')}`}</p>
       <form data-mp="taches"><h3>${T('p_taches')}</h3>${num('echeance_defaut_min', pt.valeurs.echeance_defaut_min, 0, 2880)}${num('prioritaire_avant_min', pt.valeurs.prioritaire_avant_min, 0, 1440)}
         <label class="case"><input type="checkbox" id="mp-notifier_attribution"${pt.valeurs.notifier_attribution ? ' checked' : ''}${dis}> ${T('notifier_attribution')}</label>
         <div class="champ"><label class="lbl" for="mp-attribution_auto">${T('attribution_auto')}</label><select id="mp-attribution_auto"${dis}><option value="aucune">${T('auto_aucune')}</option><option value="seul_agent"${pt.valeurs.attribution_auto === 'seul_agent' ? ' selected' : ''}>${T('auto_seul')}</option></select></div>${admin ? `<p><button class="btn pri" type="submit">${T('enregistrer')}</button></p>` : ''}</form>
       <form data-mp="nettoyage"><h3>${T('p_nett')}</h3>${num('delai_nettoyage_min', pn.valeurs.delai_nettoyage_min, 5, 1440)}
         <fieldset><legend class="lbl">${T('types_intervention')}</legend>${pn.types_possibles.map((k) => `<label class="case"><input type="checkbox" name="mp-ti" value="${k}"${pn.valeurs.types_intervention.includes(k) ? ' checked' : ''}${dis}> ${e(X().ti[k])}</label>`).join('')}</fieldset>
-        ${admin ? `<p><button class="btn pri" type="submit">${T('enregistrer')}</button></p>` : ''}</form></details>`;
+        ${admin ? `<p><button class="btn pri" type="submit">${T('enregistrer')}</button></p>` : ''}</form>${formVoix}</details>`;
     zone.querySelectorAll('form[data-mp]').forEach((f) => { f.onsubmit = async (ev) => {
       ev.preventDefault(); const m = f.dataset.mp; const q = (id) => zone.querySelector(`#mp-${id}`);
-      const valeurs = m === 'taches' ? { echeance_defaut_min: Number(q('echeance_defaut_min').value), prioritaire_avant_min: Number(q('prioritaire_avant_min').value), notifier_attribution: q('notifier_attribution').checked, attribution_auto: q('attribution_auto').value }
+      const valeurs = m === 'og_voix' ? { frequence_defaut_min: Number(q('frequence_defaut_min').value), roles: [...zone.querySelectorAll('input[name="mp-ogv-role"]:checked')].map((x) => x.value), annonces: q('annonces').checked }
+        : m === 'taches' ? { echeance_defaut_min: Number(q('echeance_defaut_min').value), prioritaire_avant_min: Number(q('prioritaire_avant_min').value), notifier_attribution: q('notifier_attribution').checked, attribution_auto: q('attribution_auto').value }
         : { delai_nettoyage_min: Number(q('delai_nettoyage_min').value), types_intervention: [...zone.querySelectorAll('input[name="mp-ti"]:checked')].map((x) => x.value) };
       try { await o.api('PUT', `/parametres-modules/${m}`, { etablissement_id: o.etablissement_id, valeurs }); o.toast?.(T('enregistre')); } catch (err) { o.toast?.(err.message, true); }
     }; });

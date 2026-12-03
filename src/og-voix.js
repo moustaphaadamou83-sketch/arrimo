@@ -21,6 +21,9 @@ async function etablissement(pool, u, etabId) {
   const e = (await pool.query('SELECT id, nom, type_etablissement, modules FROM etablissements WHERE id = $1', [id])).rows[0];
   if (!e) throw new ErreurHttp(404, 'etab_introuvable');
   if (!TE.moduleActif(e, 'og_voix')) throw new ErreurHttp(403, 'module_desactive', { module: 'og_voix' });
+  // Règles de l'établissement (Paramètres des modules) : rôles autorisés, fréquence par défaut, annonces
+  e.regles = await require('./taches').lireParametres(pool, id, 'og_voix');
+  if (!e.regles.roles.includes(u.role)) throw new ErreurHttp(403, 'role_insuffisant');
   return e;
 }
 
@@ -44,7 +47,7 @@ async function bulletin(pool, u, q = {}) {
     if (taches.plus_ancienne) { const m = Math.round((Date.now() - new Date(taches.plus_ancienne).getTime()) / 60000); phrases.push(T(`La plus ancienne vous attend depuis ${m} minutes.`, `The oldest has been waiting for ${m} minutes.`)); }
     if (taches.retard) phrases.push(T(`${pl(taches.retard, 'tâche est en retard', 'tâches sont en retard')}.`, `${pl(taches.retard, 'task is late', 'tasks are late')}.`));
     phrases.push(nett.a_preparer ? T(`${pl(nett.a_preparer, 'chambre est à préparer', 'chambres sont à préparer')}.`, `${pl(nett.a_preparer, 'room needs preparing', 'rooms need preparing')}.`) : T('Aucune chambre à préparer.', 'No room to prepare.'));
-    return { faits, texte: phrases.join(' '), perimetre: 'etablissement', calcule_le: new Date().toISOString() };
+    return { faits, texte: phrases.join(' '), perimetre: 'etablissement', regles: e.regles, calcule_le: new Date().toISOString() };
   }
   // Situation du périmètre : même moteur que Chrono (cache partagé), mêmes permissions
   const cr = require('./chrono-regional');
@@ -75,7 +78,7 @@ async function bulletin(pool, u, q = {}) {
   const reco = (v.interventions || []).find((i) => i.recommandation);
   if (reco) phrases.push(T(`Recommandation d’OG : ${reco.recommandation}`, `OG recommendation: ${reco.recommandation}`));
   phrases.push(T('OG propose, une personne habilitée décide.', 'OG proposes; an authorised person decides.'));
-  return { faits, texte: phrases.join(' '), perimetre: cible.niveau === 'etablissement' ? 'etablissement' : `${cible.niveau}:${cible.id ?? cible.code}`, calcule_le: v.maintenant };
+  return { faits, regles: e.regles, texte: phrases.join(' '), perimetre: cible.niveau === 'etablissement' ? 'etablissement' : `${cible.niveau}:${cible.id ?? cible.code}`, calcule_le: v.maintenant };
 }
 
 function brancher(api, pool, route) {
