@@ -2481,7 +2481,7 @@ test('captures : formulaire SH (type puis modules), liste SH, écrans CHSLD rée
       if (nom === 'ordinateur') {
         await pg.evaluate((v) => window.ArrimoEspaces?.reveler(v), 'c-residents').then(() => pg.click('#onglets button[data-v="c-residents"]')); await pg.waitForSelector('#v-c-residents table');
         await pg.fill('#ch-q', 'Dupont'); await pg.waitForFunction(() => document.querySelectorAll('#v-c-residents tbody tr').length === 1);
-        await pg.click('#v-c-residents [data-res]'); await pg.waitForSelector('#v-c-residents .ch-contact-item');
+        await pg.click('#v-c-residents [data-res]'); await pg.click('#v-c-residents [data-fiche-onglet="proches"]'); await pg.waitForSelector('#v-c-residents .ch-contact-item');
         await pg.screenshot({ path: `${dossier}/chsld-fiche-resident.png`, fullPage: true });
         await pg.evaluate((v) => window.ArrimoEspaces?.reveler(v), 'c-chambres').then(() => pg.click('#onglets button[data-v="c-chambres"]')); await pg.waitForSelector('#v-c-chambres .ch-place');
         await pg.screenshot({ path: `${dossier}/chsld-chambres.png` });
