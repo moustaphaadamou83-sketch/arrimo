@@ -19,7 +19,10 @@ const pool = creerPool(process.env.DATABASE_URL);
 (async () => {
   await viderBase(pool);
   const silencieux = process.argv.includes('--silencieux');
-  if (['demo', 'deux'].includes(process.argv[2])) await demoReseau(pool, { silencieux });
+  if (['demo', 'deux'].includes(process.argv[2])) {
+    await demoReseau(pool, { silencieux });
+    await require('./demo-ontario').reseauOntario(pool);   // Chrono régional : réseau fictif de l'Ontario (idempotent)
+  }
   else await seed(pool, { silencieux });
   if (silencieux) console.log('Démo remise à zéro.');
   await pool.end();
