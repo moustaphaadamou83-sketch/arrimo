@@ -80,7 +80,7 @@
   async function monter(zone, { api, etablissement_id: etab }) {
     if (!zone || !etab) return;
     const tete = `<div class="ct-entete"><div><h3>${ic('timer')}${esc(T('titre'))}</h3><p class="note">${esc(T('intro'))}</p></div>
-      <span class="ct-boutons"><button type="button" class="btn ct-ecouter" data-ct-ecouter>${ic('radio-tower')}${esc(T('ecouter'))}</button>
+      <span class="ct-boutons"><button type="button" class="btn ct-ecouter" data-ct-ecouter>${ic('volume-2')}${esc(T('ecouter'))}</button>
       <a class="btn principal ct-ouvrir" href="${esc(lien(etab, null))}" target="_blank" rel="noopener">${ic('arrow-up-right')}${esc(T('ouvrir'))}</a></span></div>`;
     if (!zone.querySelector('.ct-grille')) zone.innerHTML = `<section class="panneau-c ct-territoire" aria-label="${esc(T('titre'))}">${tete}<div class="ct-grille"><p class="note">${esc(T('chargement'))}</p></div></section>`;
     let d;

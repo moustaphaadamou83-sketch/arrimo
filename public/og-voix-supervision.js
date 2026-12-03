@@ -50,21 +50,62 @@
   window.addEventListener('beforeunload', () => { try { const v = JSON.parse(localStorage.getItem(VERROU) || 'null'); if (v?.id === ID) localStorage.removeItem(VERROU); } catch { /* */ } });
 
   const enSilence = (p) => { if (!p.silence_debut || !p.silence_fin) return false; const h = new Date().toTimeString().slice(0, 5); return p.silence_debut <= p.silence_fin ? h >= p.silence_debut && h < p.silence_fin : h >= p.silence_debut || h < p.silence_fin; };
-  /** Lecture avec la voix d'OG (même choix de voix que la conversation OG) */
-  function lireTexte(texte, fin) {
-    const p = lire();
-    if (!voixOk()) { fin?.(); return false; }
-    const u = new window.SpeechSynthesisUtterance(texte); const lang = L() === 'en' ? 'en-CA' : 'fr-CA'; u.lang = lang;
+  /* Lecture avec la voix d'OG (même choix de voix que la conversation OG), robuste aux défauts de Chrome (Mac en particulier) :
+     - texte découpé en phrases (Chrome coupe ou bloque les longues lectures) ;
+     - référence gardée sur la phrase en cours (sinon le navigateur peut l'oublier et ne jamais signaler la fin) ;
+     - synthèse relancée si elle est restée en pause ;
+     - surveillance : si la voix ne démarre pas en 2,5 s, nouvel essai avec la voix par défaut du poste ; la file ne reste jamais bloquée. */
+  const diag = { voix: null, etat: 'jamais', erreur: null, voixDisponibles: 0 };
+  let attenteClic = null;
+  document.addEventListener('pointerdown', () => { if (!attenteClic) return; const t = attenteClic; attenteClic = null; diag.etat = 'jamais'; setTimeout(() => annoncer(t, 0, { forcer: true }), 150); }, true);
+  const voixPretes = () => new Promise((ok) => {
+    const v = window.speechSynthesis.getVoices(); if (v.length) return ok(v);
+    const fini = () => ok(window.speechSynthesis.getVoices()); window.speechSynthesis.addEventListener?.('voiceschanged', fini, { once: true }); setTimeout(fini, 1500);
+  });
+  const phrases = (t) => String(t).match(/[^.!?;]+[.!?;]?/g)?.map((x) => x.trim()).filter(Boolean).reduce((acc, x) => { const d = acc[acc.length - 1]; if (d && d.length + x.length < 180) acc[acc.length - 1] = `${d} ${x}`; else acc.push(x); return acc; }, []) || [String(t)];
+  async function lireTexte(texte, fin) {
+    const p = lire(); const S = window.speechSynthesis;
+    if (!voixOk()) { diag.etat = 'indisponible'; fin?.(); rendre(); return false; }
+    const lang = L() === 'en' ? 'en-CA' : 'fr-CA';
+    const liste = await voixPretes(); diag.voixDisponibles = liste.length;
     const genre = (typeof etat !== 'undefined' && etat.moi?.utilisateur?.preferences_og?.genre) || 'feminine';
-    const choix = window.ArrimoOgVocal?.choisirVoix?.(window.speechSynthesis.getVoices(), lang, genre); if (choix?.voix) u.voice = choix.voix;
-    u.volume = Math.max(0, Math.min(1, Number(p.volume))); u.rate = Math.max(0.6, Math.min(1.6, Number(p.vitesse) || 1));
-    u.onend = () => fin?.(); u.onerror = () => fin?.();
-    window.speechSynthesis.speak(u); return true;
+    const choix = window.ArrimoOgVocal?.choisirVoix?.(liste, lang, genre);
+    const morceaux = phrases(texte); let i = 0; let parVoixDefaut = false; let termine = false;
+    const finir = () => { if (termine) return; termine = true; window.__ogvPhrase = null; if (diag.etat === 'lecture') diag.etat = 'lu'; fin?.(); rendre(); };
+    const dire = () => {
+      if (i >= morceaux.length) return finir();
+      const u = new window.SpeechSynthesisUtterance(morceaux[i]); u.lang = lang;
+      if (choix?.voix && !parVoixDefaut) u.voice = choix.voix;
+      diag.voix = u.voice ? `${u.voice.name} (${u.voice.lang})` : (L() === 'en' ? 'device default voice' : 'voix par défaut du poste');
+      u.volume = Math.max(0.1, Math.min(1, Number(p.volume) || 0.9)); u.rate = Math.max(0.6, Math.min(1.6, Number(p.vitesse) || 1));
+      let demarre = false;
+      u.onstart = () => { demarre = true; diag.etat = 'lecture'; diag.erreur = null; rendre(); };
+      u.onend = () => { clearTimeout(garde); i += 1; dire(); };
+      u.onerror = (ev) => { clearTimeout(garde); diag.erreur = ev?.error || 'erreur';
+        // Chrome refuse la voix tant qu'aucun clic n'a eu lieu sur la page (après un rechargement) : lecture reprise au premier clic
+        if (ev?.error === 'not-allowed') { diag.etat = 'autorisation'; attenteClic = morceaux.slice(i).join(' '); termine = true; fin?.(); rendre(); return; }
+        if (!demarre && !parVoixDefaut) { parVoixDefaut = true; dire(); } else { i += 1; dire(); } };
+      window.__ogvPhrase = u;
+      if (S.paused) S.resume();
+      S.speak(u);
+      // Surveillance : sans démarrage en 2,5 s, nouvel essai avec la voix par défaut ; puis on passe à la suite (jamais de file bloquée)
+      const garde = setTimeout(() => {
+        if (demarre) return;
+        diag.erreur = 'voix_sans_demarrage'; S.cancel();
+        if (!parVoixDefaut) { parVoixDefaut = true; dire(); } else { diag.etat = 'echec'; finir(); }
+      }, 2500);
+    };
+    dire(); return true;
+  }
+  function tester() {
+    window.speechSynthesis?.cancel(); enLecture = false; file = [];
+    // Petit délai après l'annulation : Chrome ignore parfois une lecture demandée immédiatement après cancel()
+    setTimeout(() => annoncer(L() === 'en' ? 'Hello, this is OG. Voice supervision is working.' : 'Bonjour, ici OG. La supervision vocale fonctionne.', 0, { forcer: true }), 200);
   }
   function suivant() {
     if (enLecture || pause || !file.length) return;
     file.sort((a, b) => a.priorite - b.priorite); const a = file.shift(); enLecture = true; dernierTexte = a.texte;
-    if (!lireTexte(a.texte, () => { enLecture = false; suivant(); })) { enLecture = false; suivant(); }
+    lireTexte(a.texte, () => { enLecture = false; suivant(); }).then((ok) => { if (!ok) { enLecture = false; suivant(); } });
     rendre();
   }
   /** Ajoute une annonce : priorité 0 action immédiate, 1 escalade, 2 arrivée/départ, 3 disponibilité, 4 bulletin. Aucun doublon récent. */
@@ -126,7 +167,9 @@
       <div class="ogv-actions"><button type="button" class="btn principal" data-ogv="ecouter">${esc(T('ecouter'))}</button>
         <button type="button" class="btn" data-ogv="actif">${esc(p.actif ? T('desactiver') : T('activer'))}</button>
         <button type="button" class="btn" data-ogv="pause">${esc(pause ? T('reprendre') : T('pause'))}</button>
-        <button type="button" class="btn" data-ogv="reecouter" ${dernierTexte ? '' : 'disabled'}>${esc(T('reecouter'))}</button></div>
+        <button type="button" class="btn" data-ogv="reecouter" ${dernierTexte ? '' : 'disabled'}>${esc(T('reecouter'))}</button>
+        <button type="button" class="btn" data-ogv="tester">${esc(L() === 'en' ? 'Test the voice' : 'Tester la voix')}</button></div>
+      <p class="note ogv-diag">${esc(L() === 'en' ? 'Voice' : 'Voix')} : ${esc(diag.voix || '—')} · ${esc(L() === 'en' ? 'voices on this device' : 'voix sur ce poste')} : ${diag.voixDisponibles} · ${esc({ jamais: L() === 'en' ? 'not played yet' : 'pas encore lu', lecture: L() === 'en' ? 'playing' : 'lecture en cours', lu: L() === 'en' ? 'last reading completed' : 'dernière lecture terminée', autorisation: L() === 'en' ? 'click anywhere on the page to allow the voice' : 'cliquez n’importe où dans la page pour autoriser la voix', echec: L() === 'en' ? 'the browser did not play the voice: check the sound and the site permissions' : 'le navigateur n’a pas lu la voix : vérifiez le son et les autorisations du site', indisponible: T('sans_voix') }[diag.etat] || diag.etat)}${diag.erreur ? ` (${esc(diag.erreur)})` : ''}</p>
       <div class="ogv-reglages">
         <label><input type="checkbox" id="ogv-ev" ${p.evenements ? 'checked' : ''}> ${esc(T('evenements'))}</label>
         <label><input type="checkbox" id="ogv-bu" ${p.bulletin ? 'checked' : ''}> ${esc(T('bulletin'))}</label>
@@ -140,10 +183,11 @@
       <h4>${esc(T('historique'))}</h4><ol class="ogv-histo">${historique.length ? historique.map((h) => `<li><span class="note">${esc(h.t.toLocaleTimeString(L() === 'en' ? 'en-CA' : 'fr-CA', { hour: '2-digit', minute: '2-digit' }))}</span> ${esc(h.texte)}</li>`).join('') : `<li class="note">${esc(T('aucun'))}</li>`}</ol>`;
     const maj = (k, v) => { ecrire({ ...lire(), [k]: v }); programmer(); };
     panneau.querySelector('[data-ogv="fermer"]').onclick = () => { panneau.hidden = true; };
-    panneau.querySelector('[data-ogv="ecouter"]').onclick = () => { window.speechSynthesis?.cancel(); enLecture = false; file = []; bulletin({ forcer: true }); };
-    panneau.querySelector('[data-ogv="actif"]').onclick = () => { const a = !lire().actif; maj('actif', a); if (a) { chef(); bulletin({ forcer: true }); } else { window.speechSynthesis?.cancel(); file = []; enLecture = false; } rendre(); };
+    panneau.querySelector('[data-ogv="ecouter"]').onclick = () => { window.speechSynthesis?.cancel(); enLecture = false; file = []; pause = false; bulletin({ forcer: true }); };
+    panneau.querySelector('[data-ogv="actif"]').onclick = () => { const a = !lire().actif; maj('actif', a); if (a) { pause = false; try { localStorage.setItem(VERROU, JSON.stringify({ id: ID, t: Date.now() })); } catch { /* */ } bulletin({ forcer: true }); } else { window.speechSynthesis?.cancel(); file = []; enLecture = false; } rendre(); };
     panneau.querySelector('[data-ogv="pause"]').onclick = () => { pause = !pause; if (pause) window.speechSynthesis?.pause(); else { window.speechSynthesis?.resume(); suivant(); } rendre(); };
-    panneau.querySelector('[data-ogv="reecouter"]').onclick = () => { if (dernierTexte) { window.speechSynthesis?.cancel(); enLecture = false; lireTexte(dernierTexte); } };
+    panneau.querySelector('[data-ogv="tester"]').onclick = () => tester();
+    panneau.querySelector('[data-ogv="reecouter"]').onclick = () => { if (dernierTexte) { window.speechSynthesis?.cancel(); enLecture = false; file = []; const t = dernierTexte; setTimeout(() => annoncer(t, 0, { forcer: true }), 200); } };
     panneau.querySelector('#ogv-ev').onchange = (e) => maj('evenements', e.target.checked);
     panneau.querySelector('#ogv-bu').onchange = (e) => maj('bulletin', e.target.checked);
     panneau.querySelector('#ogv-freq').onchange = (e) => { ecrire({ ...lire(), frequence: Number(e.target.value), frequence_perso: true }); programmer(); };
@@ -167,10 +211,12 @@
   function bouton() {
     if (document.querySelector('#b-og-voix') || !document.querySelector('.barre-droite')) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'b-og-voix'; b.className = 'btn barre-btn icone'; b.title = T('titre'); b.setAttribute('aria-label', T('titre'));
-    b.innerHTML = '<svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-radio-tower"/></svg>';
-    b.onclick = ouvrir; document.querySelector('.barre-droite').prepend(b);
+    b.innerHTML = '<svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-volume-2"/></svg>';
+    b.onclick = ouvrir;
+    // Avec les autres boutons de la barre, juste avant les notifications (jamais sur le nom de l'utilisateur)
+    const ref = document.querySelector('#b-notif'); if (ref?.parentElement) ref.parentElement.insertBefore(b, ref); else document.querySelector('.barre-droite').append(b);
   }
   setInterval(bouton, 2000); setTimeout(bouton, 600);
   programmer();
-  window.ArrimoOgSupervision = { ouvrir, ecouter: () => bulletin({ forcer: true }), annoncer, notifications, lireTexte };
+  window.ArrimoOgSupervision = { ouvrir, tester, ecouter: () => { window.speechSynthesis?.cancel(); enLecture = false; file = []; pause = false; return bulletin({ forcer: true }); }, annoncer, notifications, lireTexte };
 })();
