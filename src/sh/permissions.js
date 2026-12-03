@@ -70,6 +70,11 @@ const PERMISSIONS = {
   'PUT /hopitaux/:id/modules': ['administration', 'commercial'],
   'GET /hopitaux/:id/configuration-operationnelle': ['administration', 'implantation'],
   'PUT /hopitaux/:id/configuration-operationnelle': ['administration'],
+  // Territoire et Chrono régional (cahier n° 3), grille d'escalade (2 déc. 2026)
+  'GET /hopitaux/:id/territoire': ['administration', 'implantation'],
+  'PUT /hopitaux/:id/territoire': ['administration'],
+  'GET /hopitaux/:id/escalades': ['administration', 'implantation'],
+  'PUT /hopitaux/:id/escalades': ['administration'],
   'GET /hopitaux/:id/sous-modules': ['administration', 'implantation', 'commercial'],
   'PUT /hopitaux/:id/sous-modules': ['administration'],
   'POST /hopitaux/:id/specialites': ['administration'],

@@ -1858,7 +1858,7 @@ test('écrans : transfert d’hôpital au bouton, nettoyage sous précautions, r
     if (await pg.locator('#b-premiers-pas-ok').isVisible().catch(() => false)) await pg.click('#b-premiers-pas-ok');
     return pg;
   };
-  const sansDebord = (pg, nom) => pg.evaluate(() => document.documentElement.scrollWidth - innerWidth).then((d) => assert.ok(d <= 1, `${nom} : ${d}px de trop`));
+  const sansDebord = (pg, nom) => pg.evaluate(() => [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('main *')].filter((x) => x.offsetParent && x.getBoundingClientRect().right > innerWidth + 1).slice(-3).map((x) => `${x.tagName}.${x.className}#${x.id}`).join(' | ')]).then(([d, q]) => assert.ok(d <= 1, `${nom} : ${d}px de trop (${q})`));
   const aller = async (pg, v, sel) => { await pg.evaluate((x) => document.querySelector(`#onglets button[data-v="${x}"]`).click(), v); await pg.waitForSelector(sel); };
   try {
     for (const [nom, vp] of [['ordinateur', { width: 1366, height: 900 }], ['tablette', { width: 820, height: 1180 }], ['telephone', { width: 390, height: 844 }]]) {

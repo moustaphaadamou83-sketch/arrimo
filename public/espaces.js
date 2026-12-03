@@ -107,7 +107,10 @@
     if (s.textContent !== texte) s.textContent = texte;
   }
   /** Ouvre l'espace d'un module (utilisé aussi par les tests et les raccourcis : le bouton du module devient visible). */
-  function reveler(v) { const x = espaceDe(v); if (x) { actif = x; appliquer(true); } }
+  // Aller à un écran (lien, recherche, OG) : son espace devient actif et un écran détaillé redevient joignable jusqu'au prochain changement
+  function reveler(v) { const x = espaceDe(v); if (x) { actif = x; appliquer(true); }
+    document.querySelectorAll('#onglets button.ecran-revele').forEach((b) => b.classList.remove('ecran-revele'));
+    document.querySelector(`#onglets button[data-v="${v}"]`)?.classList.add('ecran-revele'); }
   nav.addEventListener('click', (ev) => {
     const pr = ev.target.closest('.espace-params');
     if (pr) {
