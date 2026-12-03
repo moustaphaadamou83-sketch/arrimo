@@ -31,7 +31,7 @@
           return typeof v === 'string' && vars ? window.ArrimoFormat?.remplir(L === 'en' ? 'en-CA' : 'fr-CA', v, vars) ?? v : v; };
         const n = (await api('GET', '/chrono/regional/perimetres')).niveaux.find((x) => x.niveau === 'region');
         if (!n) { m.innerHTML = `<p class="note">${T('o_chrono')} : —</p>`; return null; }
-        return window.ArrimoChronoRegional.afficher(m, { api, t: tr }, n);
+        return window.ArrimoChronoRegional.afficher(m, { api, t: tr, nominatif: false }, n);
       }
       if (onglet === 'donnees') return window.ArrimoDonnees.afficher(m, { api, langue: L });
       if (onglet === 'crise') { const r = await api('GET', '/direction/region'); return window.ArrimoCrise.afficher(m, { api, langue: L, etablissements: r.etablissements.filter((x) => x.type_etablissement === 'chsld') }); }

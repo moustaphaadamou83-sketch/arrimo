@@ -120,7 +120,7 @@ async function capaciteReseau(pool, utilisateur, depuisId) {
   exigerEtablissement(utilisateur, depuisId);
   const ici = await etablissement(pool, depuisId);
   exigerActif(ici);
-  const { rows } = await pool.query(SQL_CAPACITE, [ici.id, ici.config_id]);
+  const rows = await require('./province').filtrerLignes(pool, ici.id, (await pool.query(SQL_CAPACITE, [ici.id, ici.config_id])).rows, 'etablissement_id');
   const parEtab = new Map();
   for (const r of rows) {
     const moi = r.etablissement_id === ici.id;
@@ -178,7 +178,7 @@ async function recommander(pool, utilisateur, depuisId, typeId, besoins = {}) {
   const ici = await etablissement(pool, depuisId);
   exigerActif(ici);
   const cfg = ici.config;
-  const { rows } = await pool.query(SQL_CAPACITE, [ici.id, ici.config_id]);
+  const rows = await require('./province').filtrerLignes(pool, ici.id, (await pool.query(SQL_CAPACITE, [ici.id, ici.config_id])).rows, 'etablissement_id');
   const attente = await pool.query(
     `SELECT etablissement_id, count(*)::int AS n FROM demandes_admission WHERE statut = 'attente' GROUP BY etablissement_id`);
   const enAttente = new Map(attente.rows.map((r) => [r.etablissement_id, r.n]));

@@ -37,6 +37,7 @@ const item = (type, x, depuis, now, extra = {}, seuils = SEUILS) => {
 };
 
 async function universel(pool, u, etabId) {
+  const trTitre = u.langue === 'en' ? require('./vigilance-en').traduireTexte : (x) => x;   // titres d'alertes enregistrés en français
   exigerEtablissement(u, etabId);
   const e = (await pool.query('SELECT id, type_etablissement FROM etablissements WHERE id = $1', [etabId])).rows[0];
   if (!e) throw new ErreurHttp(404, 'etab_introuvable');
@@ -136,8 +137,8 @@ async function universel(pool, u, etabId) {
     : /admission|civiere_sans|conge|nsa|patient|resident/.test(t) ? 'patients' : /lit|civiere|place|hors_service|reserv|capacit/.test(t) ? 'capacites' : 'operationnelle');
   const actives = alertes.rows.filter((a) => ['ouverte', 'accusee', 'en_action'].includes(a.statut));
   const resolues = alertes.rows.filter((a) => !['ouverte', 'accusee', 'en_action'].includes(a.statut)).map((a) => ({ objet: 'alerte', id: Number(a.id), cle: a.cle, type: a.type,
-    categorie: categorie(a.type), titre: a.titre, statut: a.statut, depuis: a.cree_le, fin_le: a.fin_le, niveau: 'vert', duree_resolution_min: a.fin_le ? Math.round((new Date(a.fin_le) - new Date(a.cree_le)) / 60000) : null }));
-  const alertesItems = actives.map((a) => it('alerte', { objet: 'alerte', id: Number(a.id), cle: a.cle, type: a.type, categorie: categorie(a.type), cible: a.objet, responsable_role: a.responsable_role, titre: a.titre, statut: a.statut, escalade_niveau: a.escalade_niveau,
+    categorie: categorie(a.type), titre: trTitre(a.titre), statut: a.statut, depuis: a.cree_le, fin_le: a.fin_le, niveau: 'vert', duree_resolution_min: a.fin_le ? Math.round((new Date(a.fin_le) - new Date(a.cree_le)) / 60000) : null }));
+  const alertesItems = actives.map((a) => it('alerte', { objet: 'alerte', id: Number(a.id), cle: a.cle, type: a.type, categorie: categorie(a.type), cible: a.objet, responsable_role: a.responsable_role, titre: trTitre(a.titre), statut: a.statut, escalade_niveau: a.escalade_niveau,
     reaction_min: a.accuse_le ? Math.round((new Date(a.accuse_le) - new Date(a.cree_le)) / 60000) : null, echeance: a.echeance }, a.cree_le, now));
   let previsions = null;
   if (!entretien) { try { previsions = await require('./previsions').previsions(pool, u, etabId); } catch { previsions = null; } }

@@ -48,7 +48,7 @@ async function classer(db, depart, q = {}) {
       (SELECT count(*)::int FROM places_a_venir a WHERE a.etablissement_id = e.id AND a.statut = 'ouverte' AND a.date_prevue BETWEEN current_date AND current_date + 14) AS a_venir,
       (SELECT min(a.date_prevue)::text FROM places_a_venir a WHERE a.etablissement_id = e.id AND a.statut = 'ouverte' AND a.date_prevue >= current_date) AS prochaine
     FROM etablissements e LEFT JOIN ressource_profils p ON p.etablissement_id = e.id LEFT JOIN groupes_ressources g ON g.id = e.groupe_id
-    WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif AND e.id <> $1`, [depart.id || 0])).rows;
+    WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif AND e.id <> $1 AND ${require('./province').filtreSql('e', 2)}`, [depart.id || 0, depart.id ? await require('./province').provinceDe(db, depart.id) : null])).rows;
   const lignes = [];
   for (const r of rows) {
     const g = genreDe(r);

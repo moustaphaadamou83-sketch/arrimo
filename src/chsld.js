@@ -634,14 +634,15 @@ async function libererPlace(pool, u, residentId, b) {
   });
 }
 /** Hôpitaux qui peuvent recevoir une demande d'un CHSLD : actifs, ouverts et Liaison CHSLD activée (aucune dépendance au réseau inter-CHSLD). */
-async function hopitauxLiaison(db, { id = null } = {}) {
+async function hopitauxLiaison(db, { id = null, province = null } = {}) {
+  // Même province que l'établissement demandeur (src/province.js) : un CHSLD du Québec ne se voit jamais proposer un hôpital de l'Ontario
   const rows = (await db.query(`SELECT id, nom, ville, modules, type_etablissement FROM etablissements
-    WHERE type_etablissement = 'hopital' AND actif AND module_actif ${id ? 'AND id = $1' : ''} ORDER BY nom`, id ? [id] : [])).rows;
+    WHERE type_etablissement = 'hopital' AND actif AND module_actif AND ${require('./province').filtreSql('etablissements', 1)} ${id ? 'AND id = $2' : ''} ORDER BY nom`, id ? [province, id] : [province])).rows;
   return rows.filter((h) => TE.moduleActif(h, 'liaison_chsld')).map(({ id: i, nom, ville }) => ({ id: i, nom, ville }));
 }
 async function listeHopitauxLiaison(pool, u, etabId) {
   await etabChsld(pool, u, etabId, { module: 'hospitalisations' });
-  const liste = await hopitauxLiaison(pool);
+  const liste = await hopitauxLiaison(pool, { province: await require('./province').provinceDe(pool, etabId) });
   // Services (types d'unité) de chaque hôpital, pour le « service souhaité » du formulaire
   const types = (await pool.query(`SELECT e.id AS hopital_id, t.id, t.nom, t.nom_en FROM etablissements e JOIN types_unite t ON t.config_id = e.config_id WHERE e.id = ANY($1) ORDER BY t.ordre`, [liste.map((h) => h.id)])).rows;
   return liste.map((h) => ({ ...h, services: types.filter((t) => t.hopital_id === h.id).map(({ id, nom, nom_en }) => ({ id, nom, nom_en })) }));
@@ -676,7 +677,7 @@ async function preparerHospitalisation(pool, u, residentId, b) {
   if (cle && !/^[A-Za-z0-9_-]{8,64}$/.test(cle)) throw new ErreurHttp(400, 'cle_idempotence_invalide');
   const h0 = (await pool.query(`SELECT id FROM etablissements WHERE id = $1 AND type_etablissement = 'hopital' AND actif`, [Number(b.hopital_id)])).rows[0];
   if (!h0) throw new ErreurHttp(404, 'hopital_introuvable');
-  const h = (await hopitauxLiaison(pool, { id: h0.id }))[0];
+  const h = (await hopitauxLiaison(pool, { id: h0.id, province: await require('./province').provinceDe(pool, e.id) }))[0];
   if (!h) throw new ErreurHttp(409, 'liaison_chsld_inactive');
   const urgence = b.urgence_declaree == null || b.urgence_declaree === '' ? null : String(b.urgence_declaree);
   if (urgence && !URGENCES_DECLAREES.includes(urgence)) throw new ErreurHttp(400, 'urgence_declaree_invalide');
@@ -989,7 +990,7 @@ async function preparerTransfertHopital(pool, u, hospitalisationId, b) {
   if (destination === h0.destination_id || destination === h0.origine_id) throw new ErreurHttp(404, 'hopital_introuvable');
   const d0 = (await pool.query(`SELECT id FROM etablissements WHERE id = $1 AND type_etablissement = 'hopital' AND actif`, [destination])).rows[0];
   if (!d0) throw new ErreurHttp(404, 'hopital_introuvable');
-  const d = (await hopitauxLiaison(pool, { id: d0.id }))[0];
+  const d = (await hopitauxLiaison(pool, { id: d0.id, province: await require('./province').provinceDe(pool, h0.destination_id) }))[0];
   if (!d) throw new ErreurHttp(409, 'liaison_chsld_inactive');
   const service = b.service_souhaite_id ? Number(b.service_souhaite_id) : null;
   if (service && !(await pool.query('SELECT 1 FROM types_unite t JOIN etablissements e ON e.config_id = t.config_id WHERE e.id = $1 AND t.id = $2', [d.id, service])).rowCount) throw new ErreurHttp(400, 'type_unite_invalide');
@@ -1061,16 +1062,19 @@ async function listeCoordinationsBrute(pool, u, etabId, q = {}) {
     FROM coordinations c JOIN etablissements o ON o.id = c.origine_id JOIN etablissements d ON d.id = c.destination_id LEFT JOIN lits l ON l.id = c.lit_id AND l.etablissement_id = $1
       LEFT JOIN types_unite ss ON ss.id = c.service_souhaite_id LEFT JOIN types_unite sr ON sr.id = c.service_retenu_id
     WHERE (c.origine_id = $1 OR c.destination_id = $1) ${q.toutes ? '' : "AND (c.statut IN ('preparee', 'envoyee', 'acceptee', 'en_cours') OR c.modifie_le > now() - interval '3 days' OR (c.statut = 'recue' AND c.cloturee_le IS NULL))"}
-    ORDER BY c.modifie_le DESC LIMIT 200`, [etabId])).rows.map((c) => ({ ...c, resident_id: undefined }));
+    ORDER BY c.modifie_le DESC LIMIT 200`, [etabId])).rows.map((c) => ({ ...c, resident_id: undefined,
+      // Détails d'étapes produits par le système en français : traduits pour un utilisateur en anglais (motifs saisis : inchangés)
+      etapes: u?.langue === 'en' && c.etapes ? c.etapes.map((x) => ({ ...x, detail: require('./vigilance-en').traduireTexte(x.detail) })) : c.etapes }));
 }
 /** Capacités partagées des autres CHSLD (nombre de places par type d'unité) ; aucune garantie d'admission. */
 async function reseau(pool, u, etabId) {
   const e = await etabChsld(pool, u, etabId, { module: 'reseau_chsld' });
+  const prov = await require('./province').provinceDe(pool, e.id);
   const rows = (await pool.query(`SELECT x.id, x.nom, x.ville, x.partage, CASE WHEN $2 = 'en' THEN COALESCE(t.nom_en, t.nom) ELSE t.nom END AS unite, count(*) FILTER (WHERE l.etat = 'libre')::int AS libres,
       count(*) FILTER (WHERE l.etat = 'libre' AND l.disponibilite_confirmee_le >= now() - interval '24 hours')::int AS confirmees, max(l.disponibilite_confirmee_le) AS confirme_le
     FROM etablissements x JOIN lits l ON l.etablissement_id = x.id JOIN types_unite t ON t.id = l.type_id
-    WHERE x.type_etablissement = 'chsld' AND x.actif AND x.module_actif AND x.id <> $1 AND x.partage <> 'aucun' GROUP BY x.id, t.id ORDER BY x.nom, t.ordre`, [e.id, u.langue === 'en' ? 'en' : 'fr'])).rows;
-  const hopitaux = (await pool.query(`SELECT id, nom, ville FROM etablissements WHERE type_etablissement = 'hopital' AND actif ORDER BY nom`)).rows;
+    WHERE x.type_etablissement = 'chsld' AND x.actif AND x.module_actif AND x.id <> $1 AND x.partage <> 'aucun' AND ${require('./province').filtreSql('x', 3)} GROUP BY x.id, t.id ORDER BY x.nom, t.ordre`, [e.id, u.langue === 'en' ? 'en' : 'fr', prov])).rows;
+  const hopitaux = (await pool.query(`SELECT id, nom, ville FROM etablissements WHERE type_etablissement = 'hopital' AND actif AND ${require('./province').filtreSql('etablissements', 1)} ORDER BY nom`, [prov])).rows;
   return { chsld: rows, hopitaux, avertissement: 'disponibilite_non_garantie' };
 }
 

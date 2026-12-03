@@ -44,7 +44,8 @@ async function destinations(pool, u, etabId) {
   const rows = (await pool.query(`SELECT e.id, e.nom, e.ville, e.latitude, e.longitude, e.modules, e.type_etablissement, e.type_local_code, p.circuit, p.statut_ressource,
       (SELECT count(*)::int FROM lits l WHERE l.etablissement_id = e.id AND l.etat = 'libre' AND l.actif) AS places_libres
     FROM etablissements e LEFT JOIN ressource_profils p ON p.etablissement_id = e.id WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif`)).rows;
-  return rows.filter((e) => TE.moduleActif(e, 'demandes_hebergement'))
+  // Même province que l'hôpital (src/province.js)
+  return (await require('./province').filtrerLignes(pool, h.id, rows)).filter((e) => TE.moduleActif(e, 'demandes_hebergement'))
     .map((e) => { const circuit = e.circuit || (e.type_local_code === 'rpa' ? 'direct' : 'mecanisme_acces');
       return { id: e.id, nom: e.nom, ville: e.ville, type: TE.nomCourt(e), genre: genreDe(e), statut_ressource: e.statut_ressource || statutDe(e), circuit, documents: ch.documentsPour(circuit),
         places_libres: e.places_libres, distance_km: distanceKm(h, e) }; })

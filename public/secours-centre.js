@@ -198,13 +198,17 @@
     const c = f.compteurs; const enMission = f.total - c.disponible - c.hors_service - c.remise_en_service;
     const civ = (ctx.classees?.urgences || []).reduce((s, h) => s + (h.urgence?.civieres_libres || 0), 0);
     const prioritaires = f.vehicules.filter((v) => v.niveau === 'rouge').length;
-    const kpi = (lib, n, onglet, alerte) => `<button type="button" class="tuile-c ds-kpi${alerte && n ? ' alerte' : ''}" data-onglet="${onglet}"><b class="gros num">${n}</b><span class="ds-kpi-lib">${lib}</span></button>`;
+    // Tuile cliquable seulement si l'onglet visé existe pour ce rôle (3 déc. 2026 : « Civières libres » du superviseur ne menait nulle part)
+    const permis = (o) => !!document.querySelector(`.sec-nav [data-onglet="${o}"]`);
+    const kpi = (lib, n, onglet, alerte) => (permis(onglet)
+      ? `<button type="button" class="tuile-c ds-kpi${alerte && n ? ' alerte' : ''}" data-onglet="${onglet}"><b class="gros num">${n}</b><span class="ds-kpi-lib">${lib}</span></button>`
+      : `<div class="tuile-c ds-kpi${alerte && n ? ' alerte' : ''}"><b class="gros num">${n}</b><span class="ds-kpi-lib">${lib}</span></div>`);
     const immo = f.vehicules.filter((v) => v.conditions.includes('immobilisation'));
     const aIntervenir = f.vehicules.filter((v) => v.mission?.type === 'mission' && (v.mission.statut === 'proposee' && !v.mission.transmission?.recue_le || v.conditions.includes('perte_connexion')));
     const comptes = Object.entries(c).filter(([, n]) => n).map(([k, n]) => `<span class="puce">${T(`s_${k}`)} <b class="num">${n}</b></span>`).join(' ')
       + Object.entries(f.conditions).filter(([k, n]) => n && !['vigilance', 'escalade'].includes(k)).map(([k, n]) => ` <span class="puce cond-${k}">${T(`c_${k}`)} <b class="num">${n}</b></span>`).join('');
     return `<div class="tuiles-chrono tuiles-ccs">${kpi(T('k_dispo'), c.disponible, 'flotte')}${kpi(T('k_mission'), enMission, 'flotte')}${kpi(T('k_immo'), immo.length, 'alertes', true)}
-        ${kpi(T('k_attente'), f.missions_en_attente, 'missions', true)}${kpi(T('k_capacites'), civ, 'bourse')}${kpi(T('k_alertes'), prioritaires, 'alertes', true)}</div>
+        ${kpi(T('k_attente'), f.missions_en_attente, 'missions', true)}${ctx.classees ? kpi(T('k_capacites'), civ, 'bourse') : ''}${kpi(T('k_alertes'), prioritaires, 'alertes', true)}</div>
       <p class="note">${T('total', { n: f.total })} · ${comptes} <span class="aide-i" title="${T('seuils', { v: f.seuils.vigilance_min, e: f.seuils.escalade_min })}" aria-label="${T('seuils', { v: f.seuils.vigilance_min, e: f.seuils.escalade_min })}">?</span></p>
       <div class="deux-colonnes-ccs"><div class="col">
           <section class="carte-s"><h2>${T('chrono_flotte')}</h2>${barreFlotte(f)}${grilleFlotte(f, 24)}</section>

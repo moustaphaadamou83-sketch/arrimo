@@ -244,7 +244,8 @@ function creerApp(pool, options = {}) {
   });
   // Synchronisation de Chrono (27 nov. 2026) : toute écriture réussie sur un lit, une civière, une admission, la NSA, un congé, un
   // patient ou le DSN prévient les écrans en direct APRÈS la réponse (donc après validation) ; le signal ne porte aucune donnée.
-  const ECRITURES_SEJOUR = /^\/(lits|civieres|nettoyage|nsa|admissions|conges|patients|dsn|chsld\/places)(\/|$)/;
+  // + coordinations CHSLD ↔ hôpital, Liaison CHSLD, transferts, Bourse (3 déc. 2026) : l'autre établissement attendait jusqu'à 30 s
+  const ECRITURES_SEJOUR = /^\/(lits|civieres|nettoyage|nsa|admissions|conges|patients|dsn|chsld\/places|coordinations|liaison-chsld|transferts|bourse|chsld\/(demandes|residents|taches))(\/|$)/;
   api.use((req, res, next) => {
     if (req.method !== 'GET' && ECRITURES_SEJOUR.test(req.path)) res.on('finish', () => { if (res.statusCode < 400) require('./flux').signaler(); });
     next();
@@ -843,7 +844,7 @@ function creerApp(pool, options = {}) {
   api.get('/urgences-proches', route((req) => vh.urgencesProches(pool, req.utilisateur, req.query.etablissement_id)));
   api.get('/coordinations', route((req) => ch.listeCoordinations(pool, req.utilisateur, E(req), { toutes: req.query.toutes === '1' })));
   api.post('/coordinations/:id/action', route((req) => ch.actionCoordination(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
-  api.get('/liaison-chsld/hopitaux', route(async (req) => { await require('./liaison-chsld').etabHopital(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id')); return (await ch.hopitauxLiaison(pool)).map((h) => ({ id: h.id, nom: h.nom })); }));
+  api.get('/liaison-chsld/hopitaux', route(async (req) => { await require('./liaison-chsld').etabHopital(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id')); return (await ch.hopitauxLiaison(pool, { province: await require('./province').provinceDe(pool, entier(req.query.etablissement_id, 'etablissement_id')) })).map((h) => ({ id: h.id, nom: h.nom })); }));
   api.post('/coordinations/:id/transfert-hopital', route((req) => ch.preparerTransfertHopital(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   api.post('/coordinations/:id/retour', route((req) => ch.preparerRetour(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   api.get('/admissions/alternatives', route((req) => t.alternativesAdmission(pool, req.utilisateur, entier(req.query.etablissement_id, 'etablissement_id'))));

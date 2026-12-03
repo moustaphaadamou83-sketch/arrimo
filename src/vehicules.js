@@ -225,7 +225,7 @@ async function urgencesProches(pool, u, etabId) {
   if ((ici.type_etablissement || 'hopital') === 'hopital') throw new ErreurHttp(403, 'role_insuffisant');
   if (!TE.moduleActif(ici, 'transport_ambulancier')) throw new ErreurHttp(403, 'module_desactive', { module: 'transport_ambulancier' });
   // Minimisation : un établissement d'hébergement ne voit pas le flux d'ambulances des urgences (réservé au CCS et aux ambulances)
-  const hops = (await capacites(pool, (await pool.query(SQL_HOPITAUX, [await configsRegion(pool, id)])).rows)).map(({ ambulances, quote_part, ...h }) => h);
+  const hops = (await require('./province').filtrerLignes(pool, id, (await capacites(pool, (await pool.query(SQL_HOPITAUX, [await configsRegion(pool, id)])).rows)))).map(({ ambulances, quote_part, ...h }) => h);
   // Les 8 plus proches à vol d'oiseau sont classées par le routeur (requête légère) ; les autres suivent
   const proches = hops.map((h) => ({ ...h, vol: km(ici, h) })).sort((a, b) => (a.vol ?? 1e9) - (b.vol ?? 1e9));
   const c = await classer(proches.slice(0, 8).map(({ vol, ...h }) => h), ici, { pool });

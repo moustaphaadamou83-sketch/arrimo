@@ -55,12 +55,19 @@ async function journaliser(c, suiviId, action, auteurId, detail = {}) {
  * Niveau effectif à l'ouverture ou à l'escalade : si personne n'occupe le rôle prévu dans l'établissement (responsable absent),
  * on passe au niveau suivant et on le trace.
  */
+/** « Responsable absent » : une seule notification par établissement, ressource et rôle absent dans l'heure (3 déc. 2026 : 54 copies en 2 min). */
+async function notifierAbsent(c, etabId, vars) {
+  const deja = (await c.query(`SELECT 1 FROM notifications WHERE etablissement_id = $1 AND code = 'alerte_responsable_absent' AND date > now() - interval '1 hour'
+    AND vars->>'ressource' = $2 AND vars->>'absent' = $3 LIMIT 1`, [etabId, String(vars.ressource ?? ''), vars.absent])).rowCount;
+  if (!deja) await require('./services').notifier(c, etabId, null, 'alerte_responsable_absent', vars);
+}
 async function niveauEffectif(c, etabId, g, depart, suivi, ressource, absents = []) {
   let n = depart;
   while (n < g.length - 1 && !(await roleActif(c, etabId, g[n][0]))) {
-    if (suivi) await journaliser(c, suivi, 'responsable_absent', null, { role: g[n][0], niveau: n });
-    else absents.push({ role: g[n][0], niveau: n });
-    await require('./services').notifier(c, etabId, null, 'alerte_responsable_absent', { ressource, absent: g[n][0], role: g[n + 1][0] });
+    if (suivi) {
+      await journaliser(c, suivi, 'responsable_absent', null, { role: g[n][0], niveau: n });
+      await notifierAbsent(c, etabId, { ressource, absent: g[n][0], role: g[n + 1][0] });
+    } else absents.push({ role: g[n][0], niveau: n, remplacant: g[n + 1][0] });   // notifié seulement si le suivi est réellement ouvert
     n += 1;
   }
   return n;
@@ -87,7 +94,10 @@ async function synchroniserEtab(pool, etabId) {
         ON CONFLICT (etablissement_id, cle) WHERE statut IN ('ouverte', 'accusee', 'en_action') DO NOTHING RETURNING id`,
       [etabId, cle, a.type, a.niveau, a.titre, a.objet || { genre: a.genre, id: a.ressource_id, ressource: a.ressource }, n, g[n][0], g[n + 1]?.[0] || null, g[n][1]]);
       if (s) {
-        for (const x of absents) await journaliser(c, s.id, 'responsable_absent', null, x);
+        for (const x of absents) {
+          await journaliser(c, s.id, 'responsable_absent', null, { role: x.role, niveau: x.niveau });
+          await notifierAbsent(c, etabId, { ressource: a.ressource, absent: x.role, role: x.remplacant });
+        }
         await journaliser(c, s.id, 'ouverture', null, { niveau: n, role: g[n][0] }); ouverts += 1;
       }
     });
@@ -154,7 +164,9 @@ async function liste(pool, u, q = {}) {
       LEFT JOIN utilisateurs ur ON ur.id = s.resolue_par
      WHERE s.etablissement_id = $1 AND (s.statut = ANY($2) OR COALESCE(s.resolue_le, s.levee_le) > now() - interval '24 hours')
      ORDER BY (s.statut = ANY($2)) DESC, s.cree_le DESC LIMIT 300`, [etabId, OUVERTS])).rows;
-  return rows.map(vue);
+  // Titres enregistrés en français : traduits à la lecture pour un utilisateur en anglais (mêmes modèles que Vigilance)
+  const tr = u.langue === 'en' ? require('./vigilance-en').traduireTexte : (x) => x;
+  return rows.map(vue).map((x) => ({ ...x, titre: tr(x.titre) }));
 }
 const vue = (s) => ({ id: Number(s.id), cle: s.cle, type: s.type, niveau: s.niveau, titre: s.titre, objet: s.objet, statut: s.statut,
   escalade_niveau: s.escalade_niveau, responsable_role: s.responsable_role, remplacant_role: s.remplacant_role,

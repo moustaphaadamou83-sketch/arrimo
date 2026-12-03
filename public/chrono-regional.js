@@ -7,7 +7,7 @@
   let apiF = null; let tF = null;
   const R = (k, v) => e(tF(`regional.${k}`, v));
   const n = (x) => (x && typeof x === 'object' && x.masque ? e(x.libelle) : x == null ? '—' : e(x));
-  const h = (iso) => (iso ? new Date(iso).toLocaleString(document.documentElement.lang === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: typeof fuseau === 'function' ? fuseau() : undefined }) : '—');
+  const h = (iso) => (iso ? new Date(iso).toLocaleString((document.documentElement.lang || '').startsWith('en') ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: typeof fuseau === 'function' ? fuseau() : undefined }) : '—');
   const etat = { section: 'generale', filtre: null, page: 1 };
 
   async function afficher(v, o, niveau) {
@@ -57,7 +57,7 @@
           <div><b>${R(`i.${i.type}`)}</b> <span class="badge">${R(`cause.${i.cause}`)}</span> <span class="pastille">${R(`priorite.${i.priorite}`)}</span>${i.evitable ? ` <span class="note">${R('evitable')}</span>` : ''}</div>
           <div><span class="donnee">${e(i.etablissements.join(', '))}</span>${i.duree_min != null ? ` · <span class="note">${R('depuis', { d: i.duree_min >= 1440 ? R('jours', { n: Math.floor(i.duree_min / 1440) }) : `${i.duree_min} min` })}</span>` : ''}</div>
           <div><span class="note">${R('action')}</span> <b>${e(i.action_attendue)}</b> · <span class="note">${R('responsable')}</span> ${e(i.responsable)}</div>
-          ${i.recommandation ? `<div class="note"><b>OG</b> ${e(i.recommandation)}</div>` : ''}<div class="note">${R('sources', { s: i.sources.join(', ') })}</div></div></article>`).join('')}</div>` : `<p class="note">${R('aucun')}</p>`}`,
+          ${i.recommandation ? `<div class="note"><b>OG</b> ${e(i.recommandation)}</div>` : ''}<div class="note">${R('sources', { s: i.sources.map((x) => tF(`regional.src.${x}`) || x).join(', ') })}</div></div></article>`).join('')}</div>` : `<p class="note">${R('aucun')}</p>`}`,
       performance: () => `<h3>${R('causes_titre')}</h3>${tableau(['cause', 'nombre', 'evitable'], Object.entries(d.causes).filter(([, v]) => v).map(([c, v]) => `<tr><th>${R(`cause.${c}`)}</th><td>${v}</td><td>${['absence_place', 'ressources_indisponibles', 'autre'].includes(c) ? R('non') : R('oui')}</td></tr>`))}
         <p class="note">${R('causes_note')}</p>
         ${niveau.niveau === 'region' ? `<h3>${R('rapport_titre')}</h3><div class="ligne"><select id="rg-periode">${['quotidien', 'hebdomadaire', 'mensuel', 'trimestriel'].map((p) => `<option value="${p}">${R(`periode.${p}`)}</option>`).join('')}</select>
@@ -95,7 +95,7 @@
         const cases = new Map(); const rang = { vert: 0, orange: 1, rouge: 2 };
         for (const x of geo) { const k = `${Math.floor((x.latitude - a0) / pa)}:${Math.floor((x.longitude - o0) / po)}`; if (!cases.has(k)) cases.set(k, []); cases.get(k).push(x); }
         try {
-          await window.ArrimoCarte.dessiner(z, { langue: document.documentElement.lang === 'en' ? 'en' : 'fr', legende: true,
+          await window.ArrimoCarte.dessiner(z, { langue: (document.documentElement.lang || '').startsWith('en') ? 'en' : 'fr', legende: true,
             hopitaux: [...cases.values()].map((g) => { const pire = g.map(niv).sort((a, b) => rang[b] - rang[a])[0];
               return { nom: g.length === 1 ? g[0].nom : R('groupe_carte', { n: g.length }), latitude: g.reduce((s, x) => s + x.latitude, 0) / g.length, longitude: g.reduce((s, x) => s + x.longitude, 0) / g.length,
                 niveau: pire, etiquette: String(g.length), details: [`${tF('regional.k.lits_libres')} : ${g.reduce((s, x) => s + (x.lits?.libres || 0), 0)}`, `${tF('regional.c.interventions')} : ${g.reduce((s, x) => s + x.interventions.escalade, 0)}`, ...g.slice(0, 8).map((x) => x.nom)] }; }) });
@@ -103,7 +103,7 @@
         return;
       }
       try {
-        await window.ArrimoCarte.dessiner(z, { langue: document.documentElement.lang === 'en' ? 'en' : 'fr', legende: true,
+        await window.ArrimoCarte.dessiner(z, { langue: (document.documentElement.lang || '').startsWith('en') ? 'en' : 'fr', legende: true,
           hopitaux: lignes.filter((x) => x.type === 'hopital' && x.latitude != null).map((x) => ({ id: x.id, nom: x.nom, latitude: x.latitude, longitude: x.longitude, niveau: niv(x),
             etiquette: x.urgences ? `${x.urgences.taux} %` : '', details: [x.lits ? `${tF('regional.k.lits_libres')} : ${x.lits.libres}` : '', x.nsa ? `${tF('regional.c.nsa')} : ${typeof x.nsa.patients === 'object' ? x.nsa.patients.libelle : x.nsa.patients}` : ''] })),
           hebergements: lignes.filter((x) => x.type !== 'hopital' && x.latitude != null).map((x) => ({ nom: x.nom, latitude: x.latitude, longitude: x.longitude, details: [x.lits ? `${tF('regional.k.places_chsld')} : ${x.lits.libres}` : ''] })) });
@@ -133,6 +133,7 @@
     };
     const nominatif = async () => {
       const z = corps.querySelector('#rg-nsa-nom'); if (!z) return;
+      if (o.nominatif === false) { z.innerHTML = `<p class="note">${R('nominatif_limite')}</p>`; return; }   // direction régionale : aucun accès nominatif
       const r = await apiF('GET', `/chrono/regional/nsa?niveau=${encodeURIComponent(niveau.niveau)}${niveau.id ? `&id=${niveau.id}` : ''}${niveau.code ? `&code=${encodeURIComponent(niveau.code)}` : ''}&page=${etat.page}`).catch(() => null);
       if (!r || !r.lignes.length) { z.innerHTML = `<p class="note">${R(r?.note === 'acces_nominatif_limite' ? 'nominatif_limite' : 'aucun')}</p>`; return; }
       z.innerHTML = `${tableau(['reference', 'etablissement', 'unite', 'nsa_depuis', 'duree', 'orientation', 'demande'], r.lignes.map((x) => `<tr><th class="num">${e(x.reference || '—')}</th><td>${e(x.hopital)}</td><td>${e(x.unite || '')} ${e(x.lit || '')}</td><td>${h(x.nsa_depuis)}</td><td>${R('jours', { n: x.jours })}</td><td>${x.nsa_orientation ? R(`orientation.${x.nsa_orientation}`) : '—'}</td><td class="note">${e(x.demande || R('sans_demande'))}</td></tr>`))}

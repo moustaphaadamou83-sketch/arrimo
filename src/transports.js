@@ -143,7 +143,7 @@ const MOTIFS_REAFFECTATION = ['refus_equipage', 'panne', 'incident', 'equipage_i
 /** Entreprises ambulancières de la région d'un établissement (un CHSLD utilise le profil dérivé « <profil>-CHSLD »). */
 async function organisationsRegion(db, etabId) {
   return (await db.query(`SELECT o.id, o.nom FROM organisations_secours o JOIN config_pays c ON c.id = o.config_id
-    WHERE 'ambulance' = ANY(o.profils) AND o.actif AND (o.config_id = (SELECT config_id FROM etablissements WHERE id = $1)
+    WHERE 'ambulance' = ANY(o.profils) AND o.actif AND ${require('./province').organisationSql('o', 1)} AND (o.config_id = (SELECT config_id FROM etablissements WHERE id = $1)
       OR c.code = regexp_replace((SELECT c2.code FROM config_pays c2 JOIN etablissements e ON e.config_id = c2.id WHERE e.id = $1), '-CHSLD$', ''))
     ORDER BY o.nom`, [etabId])).rows;
 }
@@ -155,7 +155,8 @@ async function destinations(pool, u, etabId) {
   return (await pool.query(`SELECT e.id, e.nom, e.ville, e.type_etablissement, e.type_local_code FROM etablissements e, etablissements moi
     WHERE moi.id = $1 AND e.id <> moi.id AND e.actif AND e.module_actif
       AND (e.region_id = moi.region_id OR e.config_id = moi.config_id OR e.profil_config_id = moi.config_id OR moi.profil_config_id = e.config_id)
-    ORDER BY e.nom LIMIT 300`, [id])).rows;
+      AND ${require('./province').filtreSql('e', 2)}
+    ORDER BY e.nom LIMIT 300`, [id, await require('./province').provinceDe(pool, id)])).rows;
 }
 /**
  * COR-001 (audit du 20 nov. 2026) : départ programmé d'un patient NSA vers une ressource → UNE demande de transport partagée, préremplie

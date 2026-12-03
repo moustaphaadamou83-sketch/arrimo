@@ -1632,7 +1632,7 @@ async function vueParams() {
   poserMenuParametres();
   const recharger = async () => { etat.moi = await api('GET', '/moi'); };
   if (section === 'og') { await panneauOg(etat.ctx); panneauVoixOg(); }
-  if ($('#params-nsa-poids')) panneauPoidsNsa($('#params-nsa-poids'), u.admin);
+  if ($('#params-nsa-poids')) { if ((etabCtx()?.ecrans || ['nsa']).includes('nsa')) panneauPoidsNsa($('#params-nsa-poids'), u.admin); else $('#params-nsa-poids').remove(); }
   if (section === 'apparence') {
     const sel = $('#p-langue');
     sel.innerHTML = LANGUES.map((l) => `<option value="${l}">${esc(dicoDe(l).langue?.court || l.toUpperCase())} · ${esc(dicoDe(l).langue?.nom || l)}</option>`).join('');
@@ -2102,7 +2102,7 @@ async function vueVigilance() {
   const v = $('#v-vigilance');
   const F = (k, vars) => esc(t(`fin.${k}`, vars));
   await window.ArrimoCongesAlertes.vueAlertes(v, { complements: async (zone, al) => {
-    const [plan, mesures] = await Promise.all([api('GET', `/coordination/plan?etablissement_id=${etat.ctx}`).catch(() => null), api('GET', `/coordination/indicateurs?etablissement_id=${etat.ctx}`).catch(() => null)]);
+    const [plan, mesures] = await Promise.all([api('GET', `/coordination/plan?etablissement_id=${etat.ctx}`).catch(() => null), (['coordonnateur', 'gestionnaire', 'admin_etab'].includes(etat.moi?.utilisateur?.role) ? api('GET', `/coordination/indicateurs?etablissement_id=${etat.ctx}`).catch(() => null) : null)]);
     zone.insertAdjacentHTML('beforeend', `${al.capacite ? capaciteReelleHTML(al.capacite, F) : ''}${plan ? planCoordinationHTML(plan, F) : ''}${mesures ? mesuresCoordinationHTML(mesures, F) : ''}`);
   } });
 }

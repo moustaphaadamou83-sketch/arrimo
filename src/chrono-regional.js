@@ -41,14 +41,18 @@ async function perimetres(pool, u) {
       ...provinces.map((p) => ({ niveau: 'province', code: p, nom: p })), { niveau: 'tout', nom: '*' }] };
   }
   if (u.role === 'direction_regionale') {
-    const regs = (await pool.query(`SELECT DISTINCT r.id, r.code, r.nom, r.nom_en FROM utilisateur_directions ud JOIN directions_regionales d ON d.id = ud.direction_id AND d.actif
+    const regs = (await pool.query(`SELECT DISTINCT r.id, r.code, r.nom, r.nom_en, r.chrono_provincial FROM utilisateur_directions ud JOIN directions_regionales d ON d.id = ud.direction_id AND d.actif
       JOIN regions r ON r.id = d.region_id WHERE ud.utilisateur_id = $1`, [u.id])).rows;
-    return { niveaux: regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en })) };
+    return { niveaux: [...regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en })), ...provincesDe(regs)] };
   }
-  const regs = (await pool.query(`SELECT DISTINCT r.id, r.code, r.nom, r.nom_en FROM etablissements e JOIN regions r ON r.id = e.region_id
+  const regs = (await pool.query(`SELECT DISTINCT r.id, r.code, r.nom, r.nom_en, r.chrono_provincial FROM etablissements e JOIN regions r ON r.id = e.region_id
     WHERE e.id = ANY($1::int[]) AND r.chrono_regional`, [u.etabs || []])).rows;
   const groupes = (await pool.query(`SELECT DISTINCT g.id, g.nom FROM etablissements e JOIN groupes_ressources g ON g.id = e.groupe_id WHERE e.id = ANY($1::int[])`, [u.etabs || []])).rows;
-  return { niveaux: [...niveaux, ...groupes.map((g) => ({ niveau: 'groupe', id: g.id, nom: g.nom })), ...regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en }))] };
+  return { niveaux: [...niveaux, ...groupes.map((g) => ({ niveau: 'groupe', id: g.id, nom: g.nom })), ...regs.map((r) => ({ niveau: 'region', id: r.id, code: r.code, nom: r.nom, nom_en: r.nom_en })), ...provincesDe(regs)] };
+}
+/** Niveau province : seulement si SH a activé « Chrono provincial » sur la région de l'utilisateur (case de la fiche région). */
+function provincesDe(regs) {
+  return [...new Set(regs.filter((r) => r.chrono_provincial).map((r) => r.code.split('-').slice(0, 2).join('-')))].map((p) => ({ niveau: 'province', code: p, nom: p }));
 }
 
 /** Établissements du périmètre demandé, après contrôle des droits. */
@@ -142,6 +146,7 @@ async function calculerVue(pool, u, q = {}) {
       interventions: { vigilance: a.vigilance || 0, escalade: a.escalade || 0 } };
   });
   const somme = (f) => lignes.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+  const masqueTotal = (n) => (voitTout || n === 0 || n >= SEUIL_MASQUE ? n : { masque: true, libelle: `< ${SEUIL_MASQUE}` });
   const nombre = (x) => (typeof x === 'number' ? x : 0);
   const totaux = {
     etablissements: lignes.length, connectes: lignes.filter((x) => x.connecte).length, anciens: lignes.filter((x) => x.connecte && x.fraicheur.ancienne).length,
@@ -149,7 +154,8 @@ async function calculerVue(pool, u, q = {}) {
     transporteurs: (await pool.query(`SELECT count(DISTINCT o.id)::int n FROM organisations_secours o WHERE o.actif AND o.region_id = ANY($1)`, [[...new Set(etabs.map((e) => e.region_id).filter(Boolean))]])).rows[0].n,
     lits_hopital: somme((x) => (x.type === 'hopital' ? x.lits?.total : 0)), lits_hopital_libres: somme((x) => (x.type === 'hopital' ? x.lits?.libres : 0)),
     civieres_libres: somme((x) => x.urgences?.libres), civieres_occupees: somme((x) => x.urgences?.occupees), ambulances_attendues: somme((x) => x.urgences?.ambulances_attendues),
-    nsa: somme((x) => nombre(x.nsa?.patients)), nsa_attente_chsld: somme((x) => nombre(x.nsa?.attente_chsld)),
+    // Totaux NSA calculés sur les vrais nombres (3 déc. 2026 : la somme des valeurs masquées donnait 0) ; le total n'est masqué que s'il est lui-même petit
+    nsa: masqueTotal(nsa.rows.length), nsa_attente_chsld: masqueTotal(nsa.rows.filter((x) => x.nsa_orientation === 'chsld').length),
     places_chsld_libres: somme((x) => (x.type !== 'hopital' ? x.lits?.libres : 0)), places_reservees: somme((x) => (x.type !== 'hopital' ? x.lits?.reservees : 0)),
     chambres_preparation: somme((x) => (x.type !== 'hopital' ? x.lits?.preparation : 0)), admissions_prevues: somme((x) => x.hebergement?.admissions_prevues),
     transports_attente: somme((x) => x.transports.en_attente), transports_actifs: somme((x) => x.transports.actifs),
@@ -269,10 +275,10 @@ async function rapport(pool, u, q = {}) {
 async function detailEtablissement(pool, u, etabId, q = {}) {
   const { etabs } = await etablissementsDe(pool, u, q);
   if (!etabs.some((e) => Number(e.id) === Number(etabId))) throw new ErreurHttp(403, 'perimetre_interdit');
-  const services = (await pool.query(`SELECT t.code, t.nom, count(*)::int total, count(*) FILTER (WHERE l.etat = 'libre')::int libres,
+  const services = (await pool.query(`SELECT t.code, CASE WHEN $2 = 'en' THEN COALESCE(t.nom_en, t.nom) ELSE t.nom END AS nom, count(*)::int total, count(*) FILTER (WHERE l.etat = 'libre')::int libres,
       count(*) FILTER (WHERE l.etat = 'occupe')::int occupes, count(*) FILTER (WHERE l.etat = 'reserve')::int reserves,
       count(*) FILTER (WHERE l.etat IN ('nettoyage', 'indispo'))::int indisponibles, count(*) FILTER (WHERE l.nsa_depuis IS NOT NULL)::int nsa
-    FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etablissement_id = $1 GROUP BY t.code, t.nom, t.ordre ORDER BY t.ordre, t.nom`, [etabId])).rows;
+    FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etablissement_id = $1 GROUP BY t.code, t.nom, t.nom_en, t.ordre ORDER BY t.ordre, t.nom`, [etabId, u.langue === 'en' ? 'en' : 'fr'])).rows;
   const siens = new Set((u.etabs || []).map(Number)); const voitTout = u.gestionnaire || u.role === 'gestionnaire';
   // Petits effectifs NSA masqués hors de ses établissements (même règle que la vue régionale)
   for (const s of services) if (!voitTout && !siens.has(Number(etabId)) && s.nsa > 0 && s.nsa < SEUIL_MASQUE) s.nsa = { masque: true, libelle: `< ${SEUIL_MASQUE}` };

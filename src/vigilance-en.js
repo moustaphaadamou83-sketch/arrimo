@@ -6,6 +6,13 @@
  */
 const { EVENEMENTS } = require('./og-localisation');
 const MODELES = [
+  // Étapes des coordinations CHSLD ↔ hôpital (détails enregistrés en français)
+  ['Demande transmise à {d} ; identité vérifiée', 'Request sent to {d}; identity verified'],
+  ['Demande transmise à {d}', 'Request sent to {d}'],
+  ['Retour préparé par l’hôpital', 'Return prepared by the hospital'],
+  ['Chambre prête, déclarée par l’entretien', 'Room ready, reported by housekeeping'],
+  ['Arrivée depuis un autre hôpital ({n})', 'Arrival from another hospital ({n})'],
+  ['Transféré à un autre hôpital ({n})', 'Transferred to another hospital ({n})'],
   ['Coordination des lits de l’établissement', 'Facility bed coordination'],
   ['Équipe de soins de l’unité, avec la coordination', 'Unit care team, with coordination'],
   ['Équipe d’entretien', 'Housekeeping team'],

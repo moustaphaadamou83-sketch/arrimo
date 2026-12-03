@@ -39,7 +39,13 @@ test.after(async () => { process.env.ARRIMO_ENV = envAvant; if (mdpAvant === und
 
 test('Niveaux autorisés : direction régionale = sa région ; établissement = sa région si activée ; sinon refus', async () => {
   const r = (await appel('region', 'GET', '/chrono/regional/perimetres')).body.niveaux;
-  assert.deepStrictEqual(r.map((x) => x.code), ['CA-ON-CEN']);
+  assert.deepStrictEqual(r.map((x) => x.code), ['CA-ON-CEN', 'CA-ON'], 'région, puis province (Chrono provincial activé dans SH)');
+  // Sans « Chrono provincial » sur la région : aucun niveau province (case de la fiche région dans SH)
+  await pool.query('UPDATE regions SET chrono_provincial = false WHERE id = $1', [ids.region]);
+  assert.deepStrictEqual((await appel('region', 'GET', '/chrono/regional/perimetres')).body.niveaux.map((x) => x.code), ['CA-ON-CEN']);
+  assert.strictEqual((await appel('region', 'GET', '/chrono/regional?niveau=province&code=CA-ON')).status, 403);
+  await pool.query('UPDATE regions SET chrono_provincial = true WHERE id = $1', [ids.region]);
+  assert.strictEqual((await appel('region', 'GET', '/chrono/regional?niveau=province&code=CA-ON')).status, 200);
   const q = (await appel('quebec', 'GET', '/chrono/regional/perimetres')).body.niveaux;
   assert.ok(!q.some((x) => x.niveau === 'region' && x.id === ids.region), 'un établissement du Québec ne voit pas la région Ontario');
   assert.strictEqual((await appel('quebec', 'GET', `/chrono/regional?niveau=region&id=${ids.region}`)).status, 403);
@@ -111,4 +117,16 @@ test('Supervision des transports (sans patient) et comparaison avant / après un
   const r = await appel('region', 'GET', `/chrono/regional/rapport?niveau=region&id=${ids.region}&periode=mensuel&reference=${new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10)}`);
   assert.strictEqual(r.status, 200); assert.strictEqual(r.body.avant_apres.jours_avant, 1); assert.strictEqual(r.body.avant_apres.indicateurs.nsa.avant, 20);
   assert.ok(r.body.avant_apres.jours_apres >= 1); assert.match(r.body.avant_apres.note, /causalit/);
+});
+
+test('Même province : un établissement du Québec ne se voit proposer aucun établissement de l’Ontario (listes de destinations)', async () => {
+  const P = require('../src/province');
+  await pool.query("UPDATE etablissements SET region_id = (SELECT id FROM regions WHERE code LIKE 'CA-QC-%' ORDER BY code LIMIT 1) WHERE id = $1 AND region_id IS NULL", [ids.mb]);
+  assert.strictEqual(await P.provinceDe(pool, ids.mb), 'CA-QC'); assert.strictEqual(await P.provinceDe(pool, ids.h1), 'CA-ON');
+  const tous = (await pool.query('SELECT id FROM etablissements WHERE actif')).rows.map((x) => x.id);
+  const vus = await P.memeProvince(pool, ids.mb, tous);
+  assert.ok(!vus.includes(ids.h1) && !vus.includes(ids.h2), 'aucun hôpital de l’Ontario');
+  assert.ok((await P.memeProvince(pool, ids.h1, tous)).includes(ids.h2), 'l’Ontario voit l’Ontario');
+  const lignes = await P.filtrerLignes(pool, ids.mb, [{ id: ids.h1 }, { id: ids.mb }, { id: null }]);
+  assert.deepStrictEqual(lignes.map((x) => x.id), [ids.mb, null], 'un établissement sans identifiant n’est pas retiré ; l’Ontario l’est');
 });

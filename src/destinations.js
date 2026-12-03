@@ -44,7 +44,7 @@ async function rechercher(pool, u, etabId, q = {}) {
         count(l.*) FILTER (WHERE l.etat = 'reserve' AND l.actif)::int AS reservees,
         max(l.disponibilite_confirmee_le) AS confirme_le, '[]'::json AS services
       FROM etablissements e JOIN lits l ON l.etablissement_id = e.id   -- même périmètre que le réseau CHSLD (src/chsld.js reseau) : CHSLD actifs avec des places
-      WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif AND e.id <> $1 AND e.partage <> 'aucun' GROUP BY e.id`, [etabId, VALIDITE_H])).rows;
+      WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif AND e.id <> $1 AND e.partage <> 'aucun' AND ${require('./province').filtreSql('e', 3)} GROUP BY e.id`, [etabId, VALIDITE_H, await require('./province').provinceDe(pool, etabId)])).rows;
   }
   const liste = rows.map((x) => {
     const km = distanceKm(ici, x);
