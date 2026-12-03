@@ -21,6 +21,11 @@ const T = [['ON-T1', 'Durham Ambulance Demo (fictitious)', 'ambulancier'], ['ON-
 
 async function reseauOntario(pool, { silencieux = true } = {}) {
   let graine = 20261202; const rnd = () => { graine = (graine * 1103515245 + 12345) % 2147483648; return graine / 2147483648; };
+  // Régions de l'Ontario (créées ici en démonstration ; la migration ne modifie aucune table existante)
+  await pool.query(`INSERT INTO regions (code, nom, nom_en, pays) VALUES
+  ('CA-ON-TOR', 'Toronto', 'Toronto', 'CA'), ('CA-ON-CEN', 'Centre (Ontario)', 'Central (Ontario)', 'CA'), ('CA-ON-EST', 'Est (Ontario)', 'East (Ontario)', 'CA'),
+  ('CA-ON-OUE', 'Ouest (Ontario)', 'West (Ontario)', 'CA'), ('CA-ON-NE', 'Nord-Est (Ontario)', 'North East (Ontario)', 'CA'), ('CA-ON-NO', 'Nord-Ouest (Ontario)', 'North West (Ontario)', 'CA')
+ON CONFLICT (code) DO NOTHING`);
   const region = (await pool.query("SELECT id FROM regions WHERE code = 'CA-ON-CEN'")).rows[0];
   if (!region) throw new Error('région CA-ON-CEN absente : rejouer db/schema.sql');
   await pool.query('UPDATE regions SET chrono_regional = true, chrono_provincial = true WHERE id = $1', [region.id]);
