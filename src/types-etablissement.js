@@ -32,6 +32,7 @@ const MODULES = [
   { code: 'comptes', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'inclus', nom: 'Comptes et permissions', nom_en: 'Accounts and permissions' },
   { code: 'notifications', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'inclus', nom: 'Notifications', nom_en: 'Notifications' },
   { code: 'og', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'inclus', nom: 'OG, assistant', nom_en: 'OG assistant', note: 'Fonctions selon la licence OG' },
+  { code: 'og_voix', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'disponible', drapeau: 'og_voix', nom: 'OG Voix (supervision vocale)', nom_en: 'OG Voice (voice supervision)', note: 'Bulletins et annonces vocales ; voix du serveur ou du navigateur, aucun service externe ajouté' },
   { code: 'documents', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'inclus', nom: 'Documents', nom_en: 'Documents' },
   { code: 'support', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'inclus', nom: 'Assistance clientèle', nom_en: 'Client support' },
   { code: 'journal', categorie: 'commun', types: ['hopital', 'chsld'], statut: 'inclus', nom: 'Journal', nom_en: 'Activity log' },

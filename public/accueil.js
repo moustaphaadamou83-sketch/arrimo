@@ -198,11 +198,13 @@
    */
   async function construire(v, o) {
     const details = o.details; fuseauCourant = o.fuseau;
+    const chronoTerritoire = v.querySelector('#acc-chrono-territoire');   // conservée : mise à jour sur place, sans clignotement
     v.innerHTML = `<div class="ds-accueil"><div id="acc-identite"></div>${vueEnsemble(o)}<div id="acc-chrono-territoire"></div>
       <div class="ds-deux">${carteCapacite(o.capacite) || '<div id="acc-flux"></div>'}${carteOg(o)}</div>
       ${carteArrivees(o)}
       <div class="ds-secondaire">${o.chrono ? '<div id="acc-chrono"></div>' : ''}${o.taches ? '<div id="acc-taches"></div>' : ''}<div id="acc-og-proactif"></div>${previsions(o.previsions)}</div>
       ${carteCapacite(o.capacite) ? '<div id="acc-flux"></div>' : ''}</div>`;
+    if (chronoTerritoire?.querySelector('.ct-grille')) v.querySelector('#acc-chrono-territoire')?.replaceWith(chronoTerritoire);
     const synthesesZone = document.createElement('div');
     synthesesZone.className = 'ds-secondaire';
     synthesesZone.hidden = true;

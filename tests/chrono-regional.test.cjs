@@ -178,3 +178,16 @@ test('Annuaire, prévisions et recherche de capacité : estimations explicites, 
   assert.ok(r.resultats.every((x) => x.garantie === false && ['confirmee_24h', 'ancienne', 'non_confirmee'].includes(x.fraicheur)));
   assert.strictEqual((await appel('quebec', 'GET', `/chrono/regional/capacites?niveau=region&id=${ids.region}&type=MED`)).status, 403);
 });
+
+test('OG Voix : bulletin structuré (sans nom ni donnée clinique), permissions et désactivation par établissement', async () => {
+  const r = await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.h1}`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.texte, /OG/); assert.ok(typeof r.body.faits.lits_libres === 'number');
+  const reg = await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.h1}&perimetre=region:${ids.region}`);
+  assert.strictEqual(reg.status, 200); assert.match(reg.body.texte, /établissements suivis|facilities/);
+  assert.strictEqual((await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.mb}`)).status, 403, 'autre établissement');
+  assert.strictEqual((await appel('quebec', 'GET', `/og/voix/bulletin?etablissement_id=${ids.mb}&perimetre=region:${ids.region}`)).status, 403, 'périmètre non autorisé');
+  await pool.query(`UPDATE etablissements SET modules = COALESCE(modules, '{}'::jsonb) || '{"og_voix": false}' WHERE id = $1`, [ids.h1]);
+  assert.strictEqual((await appel('dir1', 'GET', `/og/voix/bulletin?etablissement_id=${ids.h1}`)).status, 403, 'désactivé depuis SH');
+  await pool.query(`UPDATE etablissements SET modules = modules - 'og_voix' WHERE id = $1`, [ids.h1]);
+});

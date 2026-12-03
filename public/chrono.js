@@ -188,7 +188,7 @@
     }, 15000);
     // Le chrono avance seul : la vue se redessine chaque minute tant qu'elle est affichée
     clearTimeout(etatC.minuteur);
-    etatC.minuteur = setTimeout(() => { if (etat.vue === 'chrono' && $('#modale').hidden && !document.activeElement?.closest('#ch-filtres, [data-chrono-retard]')) vueChrono(); }, 60000);
+    etatC.minuteur = setTimeout(() => { if (etat.vue === 'chrono' && $('#modale').hidden && !document.activeElement?.closest('#ch-filtres, [data-chrono-retard]')) (window.ArrimoEnFond ? window.ArrimoEnFond(vueChrono) : vueChrono)(); }, 60000);
   }
 
   async function rapport() {
@@ -327,7 +327,7 @@
     }).join('');
     v.insertAdjacentHTML('afterbegin', `<div class="chr-perimetre" role="group" aria-label="${R('perimetre')}"><div class="chr-p-liste">${boutons}</div><button type="button" class="btn" id="chr-onglet">${R('ouvrir_onglet')}</button></div>`);
     v.querySelectorAll('.chr-p').forEach((b) => { b.onclick = () => { etatC.perimetre = b.dataset.perimetre === 'etablissement:' ? null : b.dataset.perimetre; vueChrono(); }; });
-    v.querySelector('#chr-onglet').onclick = () => window.open(`${location.pathname}?vue=chrono&ctx=${etat.ctx}${etatC.perimetre && !etatC.perimetre.startsWith('etablissement') ? `&perimetre=${encodeURIComponent(etatC.perimetre)}` : ''}`, '_blank', 'noopener');
+    v.querySelector('#chr-onglet').onclick = () => window.open(`${location.pathname}?vue=chrono&autonome=1&ctx=${etat.ctx}${etatC.perimetre && !etatC.perimetre.startsWith('etablissement') ? `&perimetre=${encodeURIComponent(etatC.perimetre)}` : ''}`, '_blank', 'noopener');
   }
   async function vueChrono() {
     const v = $('#v-chrono');

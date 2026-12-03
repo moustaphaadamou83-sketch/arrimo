@@ -5,7 +5,7 @@
 (() => {
   const TXT = {
     fr: { titre: 'Chrono — Intelligence territoriale', intro: 'Un seul moteur Chrono, cinq périmètres. Chaque carte s’ouvre dans un nouvel onglet.',
-      ouvrir: 'Ouvrir Chrono', ouvrir_carte: 'Ouvrir dans un nouvel onglet', chargement: 'Chargement…', erreur: 'Résumé indisponible pour le moment.',
+      ouvrir: 'Ouvrir Chrono', ecouter: 'Écouter le résumé', ouvrir_carte: 'Ouvrir dans un nouvel onglet', chargement: 'Chargement…', erreur: 'Résumé indisponible pour le moment.',
       p: { etablissement: 'Chrono interne', groupe: 'Chrono groupe', reseau: 'Chrono réseau', region: 'Chrono régional', province: 'Chrono provincial' },
       s: { etablissement: 'Mon établissement', groupe: 'Mon groupe', reseau: 'Mes partenaires', region: 'Ma région', province: 'Ma province' },
       raison: { role: 'Non autorisé pour votre rôle', aucun_groupe: 'Établissement sans groupe (réglage SH)', aucun_partenaire: 'Aucun échange avec un partenaire depuis un an',
@@ -16,7 +16,7 @@
       ambulances: '{n} services ambulanciers et transporteurs', og: 'OG', situations: '{n} situations à examiner', aucune_situation: 'Aucune situation à examiner',
       anciens: '{n} sans données récentes', calcule: 'Calculé à {h}', masque: '< 5' },
     en: { titre: 'Chrono — Territorial intelligence', intro: 'One Chrono engine, five scopes. Each card opens in a new tab.',
-      ouvrir: 'Open Chrono', ouvrir_carte: 'Open in a new tab', chargement: 'Loading…', erreur: 'Summary unavailable right now.',
+      ouvrir: 'Open Chrono', ecouter: 'Listen to the summary', ouvrir_carte: 'Open in a new tab', chargement: 'Loading…', erreur: 'Summary unavailable right now.',
       p: { etablissement: 'Internal Chrono', groupe: 'Group Chrono', reseau: 'Network Chrono', region: 'Regional Chrono', province: 'Provincial Chrono' },
       s: { etablissement: 'My facility', groupe: 'My group', reseau: 'My partners', region: 'My region', province: 'My province' },
       raison: { role: 'Not authorised for your role', aucun_groupe: 'Facility not in a group (SH setting)', aucun_partenaire: 'No exchange with a partner in the past year',
@@ -37,7 +37,7 @@
   /** Adresse d'un périmètre : même page, vue Chrono, même établissement ; la session et la langue viennent du stockage du navigateur. */
   const lien = (etab, c) => {
     const p = c && c.cible && c.perimetre !== 'etablissement' ? `&perimetre=${encodeURIComponent(`${c.cible.niveau}:${c.cible.id ?? c.cible.code ?? ''}`)}` : '';
-    return `${location.pathname}?vue=chrono&ctx=${encodeURIComponent(etab)}${p}`;
+    return `${location.pathname}?vue=chrono&autonome=1&ctx=${encodeURIComponent(etab)}${p}`;
   };
   function chiffres(c) {
     const t = c.totaux; const ligne = (lib, v, ton = '') => `<div class="ct-ch${ton ? ` ct-${ton}` : ''}"><b class="num">${esc(v)}</b><span>${esc(lib)}</span></div>`;
@@ -80,7 +80,8 @@
   async function monter(zone, { api, etablissement_id: etab }) {
     if (!zone || !etab) return;
     const tete = `<div class="ct-entete"><div><h3>${ic('timer')}${esc(T('titre'))}</h3><p class="note">${esc(T('intro'))}</p></div>
-      <a class="btn principal ct-ouvrir" href="${esc(lien(etab, null))}" target="_blank" rel="noopener">${ic('arrow-up-right')}${esc(T('ouvrir'))}</a></div>`;
+      <span class="ct-boutons"><button type="button" class="btn ct-ecouter" data-ct-ecouter>${ic('radio-tower')}${esc(T('ecouter'))}</button>
+      <a class="btn principal ct-ouvrir" href="${esc(lien(etab, null))}" target="_blank" rel="noopener">${ic('arrow-up-right')}${esc(T('ouvrir'))}</a></span></div>`;
     if (!zone.querySelector('.ct-grille')) zone.innerHTML = `<section class="panneau-c ct-territoire" aria-label="${esc(T('titre'))}">${tete}<div class="ct-grille"><p class="note">${esc(T('chargement'))}</p></div></section>`;
     let d;
     try { d = await api('GET', `/chrono/regional/accueil?etablissement_id=${encodeURIComponent(etab)}`); } catch { zone.querySelector('.ct-grille').innerHTML = `<p class="note">${esc(T('erreur'))}</p>`; return; }
@@ -88,5 +89,7 @@
     zone.querySelector('.ct-entete').outerHTML = tete;
     zone.querySelector('.ct-grille').innerHTML = cartes.map((c) => carte(etab, c)).join('');
   }
+  // Écouteur unique (le contenu se redessine) : « Écouter le résumé » lit avec la voix d'OG
+  document.addEventListener('click', (ev) => { if (ev.target.closest?.('[data-ct-ecouter]')) window.ArrimoOgSupervision?.ecouter(); });
   window.ArrimoChronoTerritoire = { monter, lien };
 })();

@@ -553,3 +553,34 @@ a.ct-carte:focus-visible { outline: 2px solid var(--secondaire); outline-offset:
   :root[data-design="v2"] body.nav-verticale .ctx { flex: none; }
   :root[data-design="v2"] body.nav-verticale .ctx select { width: 200px; max-width: 200px; text-overflow: ellipsis; }
 }
+/* Chrono autonome (cahier ultime, 3 déc. 2026) : seul l'espace Chrono, sur toute la largeur ; le dashboard reste dans l'autre onglet */
+body.chrono-autonome #onglets, body.chrono-autonome .infos-lieu, body.chrono-autonome .barre .marque, body.chrono-autonome .espaces,
+body.chrono-autonome #b-panneau, body.chrono-autonome .pied, body.chrono-autonome #chr-onglet, body.chrono-autonome .sous-menu-plus { display: none !important; }
+:root[data-design="v2"] body.chrono-autonome.nav-verticale #ecran-app:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+:root[data-design="v2"] body.chrono-autonome.nav-verticale .barre { grid-column: 1; }
+body.chrono-autonome .contenu, body.chrono-autonome .barre-in, body.chrono-autonome .bandeau { max-width: none; grid-column: 1; }
+body.chrono-autonome .contenu { padding-left: max(24px, 2vw); padding-right: max(24px, 2vw); }
+.ca-tete { display: none; }
+body.chrono-autonome .ca-tete { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 auto; }
+.ca-logo { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 16px; }
+.ca-logo b { color: var(--principal); }
+.ca-etab { font-weight: 600; color: var(--texte-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-retour { white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; }
+body.chrono-autonome.nav-verticale #ecran-app:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+body.chrono-autonome.nav-verticale .barre { grid-column: 1; }
+/* OG Voix : panneau de supervision vocale (discret, à droite) */
+.ogv-panneau { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); top: 76px; z-index: 60; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 100px);
+  overflow: auto; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); }
+.ogv-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ogv-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ogv-reglages { display: grid; gap: 8px; } .ogv-reglages label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--t-note); }
+.ogv-reglages select, .ogv-reglages input[type="number"] { width: auto; min-width: 0; }
+.ogv-histo { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--t-note); max-height: 260px; overflow: auto; }
+.ct-boutons { display: inline-flex; flex-wrap: wrap; gap: 8px; } .ct-ecouter { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Chrono autonome : barre allégée (le nom de l'établissement est dans l'en-tête Chrono) */
+body.chrono-autonome .barre .ctx, body.chrono-autonome #b-recherche, body.chrono-autonome .barre-densite, body.chrono-autonome #b-disposition,
+body.chrono-autonome .barre-btn[data-disposition], body.chrono-autonome .bascule-nav { display: none !important; }
+body.chrono-autonome .barre-in { flex-wrap: nowrap; gap: 12px; }
+body.chrono-autonome .barre-droite { flex: 0 1 auto; min-width: 0; }
+body.chrono-autonome #b-nav, body.chrono-autonome #b-replier-nav { display: none !important; }
+body.chrono-autonome #ecran-app > * { grid-column: 1 / -1 !important; }

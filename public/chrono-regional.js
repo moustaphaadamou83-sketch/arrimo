@@ -4,7 +4,7 @@
 (() => {
   const SECTIONS = ['generale', 'etablissements', 'urgences', 'nsa', 'capacites', 'mouvements', 'transports', 'anticipation', 'interventions', 'performance'];
   const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let apiF = null; let tF = null;
+  let apiF = null; let tF = null; let carteGardee = null;
   const R = (k, v) => e(tF(`regional.${k}`, v));
   const n = (x) => (x && typeof x === 'object' && x.masque ? e(x.libelle) : x == null ? '—' : e(x));
   const h = (iso) => (iso ? new Date(iso).toLocaleString((document.documentElement.lang || '').startsWith('en') ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: typeof fuseau === 'function' ? fuseau() : undefined }) : '—');
@@ -12,7 +12,7 @@
 
   async function afficher(v, o, niveau) {
     apiF = o.api || window.api; tF = o.t || window.t;
-    v.innerHTML = `<p class="note">${R('chargement')}</p>`;
+    if (!v.querySelector('.rg-corps')) v.innerHTML = `<p class="note">${R('chargement')}</p>`;
     let d; try { d = await apiF('GET', `/chrono/regional?niveau=${encodeURIComponent(niveau.niveau)}${niveau.id ? `&id=${niveau.id}` : ''}${niveau.code ? `&code=${encodeURIComponent(niveau.code)}` : ''}`); }
     catch (err) { v.innerHTML = `<p class="note">${e(err.message)}</p>`; return; }
     const T = d.totaux; const lignes = d.etablissements;
@@ -76,7 +76,13 @@
       v.querySelectorAll('.rg-sections [data-rg-section]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rgSection === etat.section)));
       corps.innerHTML = vues[etat.section]();
       corps.querySelectorAll('[data-rg-section]').forEach((b) => { b.onclick = () => { etat.section = b.dataset.rgSection; etat.filtre = b.dataset.rgFiltre || null; dessiner(); }; });
-      if (etat.section === 'generale') carte();
+      if (etat.section === 'generale') {
+        // Carte conservée (zoom, position) si les établissements et leurs niveaux n'ont pas changé : aucun rechargement visible
+        const sig = JSON.stringify(lignes.filter((x) => x.latitude != null).map((x) => [x.id, x.interventions.escalade, x.urgences?.taux ?? null, x.fraicheur.ancienne]));
+        const z = corps.querySelector('#rg-carte');
+        if (carteGardee && carteGardee.sig === sig && carteGardee.cle === JSON.stringify(niveau) && z) { z.replaceWith(carteGardee.el); }
+        else carte().then(() => { const n = corps.querySelector('#rg-carte'); if (n) carteGardee = { sig, cle: JSON.stringify(niveau), el: n }; });
+      }
       if (etat.section === 'nsa') nominatif();
       if (etat.section === 'capacites') capacite();
       corps.querySelectorAll('[data-rg-rapport]').forEach((b) => { b.onclick = () => rapport(b.dataset.rgRapport); });

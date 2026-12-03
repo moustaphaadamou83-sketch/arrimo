@@ -610,6 +610,8 @@ async function demarrer() {
   $('#b-recherche').hidden = entretien;
   if (entretien) etat.vue = 'entretien-accueil';
   else if (new URLSearchParams(location.search).get('vue') === 'chrono' && (etabCtx()?.ecrans || []).includes('chrono')) etat.vue = 'chrono';
+  // Chrono autonome (cahier ultime, 3 déc. 2026) : espace dédié à Chrono dans son propre onglet, sans les menus du dashboard ; même session
+  if (etat.vue === 'chrono' && new URLSearchParams(location.search).get('autonome') === '1') chronoAutonome();
   document.querySelectorAll('#onglets button[data-v]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.v === etat.vue)));
   document.querySelectorAll('.contenu > section').forEach((sec) => { sec.hidden = sec.id !== `v-${etat.vue}`; });
   await rafraichir();
@@ -716,6 +718,46 @@ let enCours = false;
 let rafraichirEnAttente = false;
 // Session fermée pendant un affichage en cours (déconnexion, autre compte) : l'affichage interrompu est abandonné sans erreur
 window.addEventListener('unhandledrejection', (ev) => { if (!etat.moi && ev.reason instanceof TypeError) ev.preventDefault(); });
+/* Anti-clignotement (cahier ultime, 3 déc. 2026) : une actualisation EN ARRIÈRE-PLAN (minuteur, signal en direct) ne vide jamais l'écran.
+   Les indicateurs de chargement (« Chargement… ») et les vidages d'écran sont ignorés tant que l'élément affiche déjà un contenu ;
+   la position de défilement (page et tableaux) est conservée. Le contenu réel, lui, est toujours remplacé (aucune action en double). */
+let rafraichissementFond = false;
+(() => {
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  const ATTENTE = /^\s*(<(p|div|span)[^>]*>\s*)?(Chargement|Loading)[…\.]*\s*(<\/(p|div|span)>)?\s*$/;
+  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, get() { return d.get.call(this); },
+    set(v) { const s = String(v ?? ''); if (rafraichissementFond && this.childElementCount && (s === '' || ATTENTE.test(s))) return; d.set.call(this, s); } });
+})();
+function chronoAutonome() {
+  document.body.classList.add('chrono-autonome');
+  const L = () => (document.documentElement.lang || '').startsWith('en');
+  let t = document.querySelector('#ca-tete');
+  if (!t) {
+    t = document.createElement('div'); t.id = 'ca-tete'; t.className = 'ca-tete';
+    document.querySelector('.barre .marque')?.after(t);
+  }
+  const maj = () => {
+    t.innerHTML = `<span class="ca-logo"><img src="logo.svg" alt="" width="26" height="26"><b>Arrimo Chrono</b></span><span class="ca-etab">${esc(etabCtx()?.nom || '')}</span>
+      <a class="btn ca-retour" id="ca-retour" href="/">${esc(L() ? 'Back to dashboard' : 'Retour au dashboard')}</a>`;
+    t.querySelector('#ca-retour').onclick = (ev) => { ev.preventDefault(); try { if (window.opener && !window.opener.closed) { window.opener.focus(); return; } } catch { /* autre origine */ } location.href = '/'; };
+  };
+  maj(); document.title = 'Arrimo Chrono';
+  new MutationObserver(maj).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  // Aucune navigation vers un autre écran depuis l'espace autonome : il reste sur Chrono
+  window.addEventListener('popstate', () => { if (etat.vue !== 'chrono') location.reload(); });
+}
+async function rafraichirEnFond() {
+  const y = window.scrollY; const vue = document.querySelector(`#v-${etat.vue}`);
+  const defil = vue ? [...vue.querySelectorAll('.tableau, .kanban, [data-defile]')].map((el, i) => [i, el.scrollLeft, el.scrollTop]) : [];
+  rafraichissementFond = true;
+  try { await rafraichir(); } finally {
+    rafraichissementFond = false;
+    if (Math.abs(window.scrollY - y) > 2) window.scrollTo({ top: y, behavior: 'instant' });
+    if (vue) { const els = [...vue.querySelectorAll('.tableau, .kanban, [data-defile]')]; for (const [i, l, t] of defil) if (els[i]) { els[i].scrollLeft = l; els[i].scrollTop = t; } }
+  }
+}
+window.ArrimoRafraichirEnFond = rafraichirEnFond;
+window.ArrimoEnFond = (fn) => async (...a) => { rafraichissementFond = true; try { return await fn(...a); } finally { rafraichissementFond = false; } };
 async function rafraichir() {
   if (!etat.token || !etat.moi) return;
   if (enCours) { rafraichirEnAttente = true; return; }
@@ -749,7 +791,7 @@ async function rafraichir() {
 const VUES_FORMULAIRES = ['params', 'compte', 'admin', 'patients', 'c-residents', 'c-demandes', 'c-taches'];
 setInterval(() => {
   if ($('#modale').hidden && document.visibilityState === 'visible' && !VUES_FORMULAIRES.includes(etat.vue) && !etat.ogModifie
-    && !$('#v-support').contains(document.activeElement) && !document.activeElement?.closest('#ch-filtres, [data-chrono-retard]')) rafraichir();
+    && !$('#v-support').contains(document.activeElement) && !document.activeElement?.closest('#ch-filtres, [data-chrono-retard]')) rafraichirEnFond();
 }, 30000);
 
 // Alerte Liaison Secours sur tous les onglets : relecture lente en secours du direct
@@ -765,7 +807,7 @@ setInterval(() => {
   if (etat.token && etat.moi && !fluxApp && window.ArrimoFlux) {
     fluxApp = window.ArrimoFlux.ecouter(() => etat.token, () => {
       window.ArrimoSecours?.veille?.();
-      if ($('#modale').hidden && document.visibilityState === 'visible' && !document.activeElement?.closest('#ch-filtres, [data-chrono-retard]') && VUES_DIRECT.includes(etat.vue)) rafraichir();
+      if ($('#modale').hidden && document.visibilityState === 'visible' && !document.activeElement?.closest('#ch-filtres, [data-chrono-retard]') && VUES_DIRECT.includes(etat.vue)) rafraichirEnFond();
     });
     fluxApp.jeton = etat.token;
   }
@@ -782,6 +824,7 @@ async function veilleNotifs() {
   $('#n-notif').hidden = !nonLues; $('#n-notif').textContent = nonLues;
   etat.notifs = notifs;
   window.ArrimoSon?.notifications(notifs);   // son : chaque nouvelle alerte ou notification
+  window.ArrimoOgSupervision?.notifications(notifs);   // OG Voix : annonce des nouvelles notifications (titres sans donnée clinique)
   const max = notifs.reduce((m, n) => Math.max(m, Number(n.id)), 0);
   const dernier = etat.derniereNotif?.[ctx];
   etat.derniereNotif = { ...(etat.derniereNotif || {}), [ctx]: max };

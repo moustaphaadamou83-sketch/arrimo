@@ -255,7 +255,7 @@ function creerApp(pool, options = {}) {
   api.use((req, res, next) => {
     if (req.utilisateur.role !== 'entretien') return next();
     // La météo de l'en-tête et le nom de l'assistant (lecture seule, propres à l'établissement) s'affichent aussi pour l'entretien.
-    const ok = (req.method === 'GET' && ['/moi', '/nettoyage', '/meteo', '/og/configuration', '/chsld/taches', '/chsld/places', '/chrono/universel', '/entretien/cycle', '/entretien/accueil', '/og/proactif'].includes(req.path)) || req.path.startsWith('/moi/')
+    const ok = (req.method === 'GET' && ['/moi', '/nettoyage', '/meteo', '/og/configuration', '/og/voix/bulletin', '/chsld/taches', '/chsld/places', '/chrono/universel', '/entretien/cycle', '/entretien/accueil', '/og/proactif'].includes(req.path)) || req.path.startsWith('/moi/')
       || req.path.startsWith('/formation/')   // Module Formation : son parcours Hygiène et salubrité
       || (req.method === 'GET' && req.path === '/taches/miennes')
       || (req.method === 'GET' && req.path === '/prealertes-transport') || (req.method === 'POST' && /^\/prealertes-transport\/\d+\/action$/.test(req.path))   // §6 : préparation des chambres
@@ -753,6 +753,7 @@ function creerApp(pool, options = {}) {
   require('./agenda').brancher(api, pool, route, entier);
   require('./places-chsld').brancher(api, pool, route, entier);
   require('./chrono-regional').brancher(api, pool, route);
+  require('./og-voix').brancher(api, pool, route);   // OG Voix : bulletins vocaux (texte structuré, lu par la voix d'OG)
   api.get('/chsld/mouvements', route((req) => require('./mouvements').liste(pool, req.utilisateur, E(req), req.query)));
   api.get('/chsld/destinations', route((req) => require('./destinations').rechercher(pool, req.utilisateur, E(req), req.query)));
   api.get('/chsld/hopitaux', route((req) => ch.listeHopitauxLiaison(pool, req.utilisateur, E(req))));
