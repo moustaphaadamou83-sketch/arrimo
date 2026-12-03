@@ -14,8 +14,19 @@ Date : 2026-12-03. Script : `scripts/charge-chrono-regional.cjs` (base de test d
 | 500 | 15 000 | 144 ms | 521 ms | 80 ms |
 | 1 000 | 30 000 | 299 ms | 534 ms | 98 ms |
 
+## Utilisateurs simultanés (mesure du 3 déc. 2026, 1 000 établissements, 30 000 lits)
+| Scénario | Temps total | 95e centile |
+|---|---|---|
+| 25 consultations simultanées, profils tous différents (aucun partage) | 7,2 s | 7,1 s |
+| 50 consultations simultanées, profils tous différents (aucun partage) | 14,2 s | 14,1 s |
+| 50 consultations simultanées du même périmètre (calcul partagé) | 1,3 s | 1,3 s |
+
+Le calcul partagé (`CHRONO_REGIONAL_CACHE_S`, 20 s par défaut) regroupe les consultations simultanées d'un même périmètre avec la même visibilité ;
+les permissions sont vérifiées à chaque appel avant le partage et l'heure de calcul reste affichée. Le pire cas (50 profils tous différents au même instant
+sur 1 000 établissements) dépasse l'objectif de 2 s sur ce serveur : à traiter avant un réseau de cette taille (vue matérialisée ou serveur dédié).
+
 ## Limites (à ne pas présenter comme atteintes)
 - Mesure du calcul serveur seulement : ni le réseau, ni le rendu dans le navigateur, ni la carte ne sont inclus.
-- Un seul utilisateur à la fois : la concurrence (utilisateurs simultanés, transferts et admissions simultanés), les interruptions réseau et les reconnexions ne sont PAS encore testées.
+- Concurrence testée : consultations simultanées (ci-dessus) et réservations simultanées d'une même place (une seule acceptée, test automatique). Les interruptions réseau et reconnexions ne sont PAS testées.
 - L'objectif du cahier (affichage initial < 2 s au 95e centile) n'est validé que pour la partie serveur dans cette configuration ; il reste à mesurer de bout en bout.
-- La carte affiche tous les établissements sans regroupement des marqueurs : au-delà de quelques centaines de points, le mode liste (onglet Établissements) est recommandé.
+- Carte : au-delà de 300 établissements, les marqueurs sont regroupés par zone (nombre et niveau le plus élevé) ; la liste (onglet Établissements) reste disponible.

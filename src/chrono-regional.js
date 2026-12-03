@@ -64,7 +64,28 @@ async function etablissementsDe(pool, u, q) {
   return { niveau: ok, etabs };
 }
 
+/**
+ * Calcul partagé (performance, §30) : les consultations simultanées d'un même périmètre avec la même visibilité (langue, établissements
+ * de l'utilisateur, accès complet) partagent un seul calcul, conservé 20 s (CHRONO_REGIONAL_CACHE_S). Les permissions sont vérifiées
+ * à chaque appel AVANT le cache ; la date de calcul (« maintenant ») reste affichée.
+ */
+const CACHES = new WeakMap();
 async function vue(pool, u, q = {}) {
+  const ttl = Number(process.env.CHRONO_REGIONAL_CACHE_S ?? 20) * 1000;
+  const { etabs } = await etablissementsDe(pool, u, q);   // refus 403 avant toute lecture du cache
+  if (!ttl || q.sansCache) return calculerVue(pool, u, q);
+  const ids = new Set(etabs.map((e) => e.id)); const voitTout = !!(u.gestionnaire || u.role === 'gestionnaire');
+  const cle = JSON.stringify([q.niveau, q.id ?? null, q.code ?? null, u.langue === 'en' ? 'en' : 'fr', voitTout, voitTout ? [] : (u.etabs || []).map(Number).filter((i) => ids.has(i)).sort((x, y) => x - y)]);
+  if (!CACHES.has(pool)) CACHES.set(pool, new Map());
+  const c = CACHES.get(pool); const now = Date.now();
+  for (const [k, x] of c) if (now - x.t > ttl) c.delete(k);
+  let x = c.get(cle);
+  if (!x) { x = { t: now, p: calculerVue(pool, u, q) }; c.set(cle, x); x.p.catch(() => c.delete(cle)); }
+  const r = await x.p;
+  return { ...r, partage: now - x.t > 0 || undefined };
+}
+
+async function calculerVue(pool, u, q = {}) {
   const t0 = Date.now();
   const { niveau, etabs } = await etablissementsDe(pool, u, q);
   const L = u.langue === 'en' ? 'en' : 'fr'; const T = (fr, en) => (L === 'en' ? en : fr);
@@ -169,6 +190,11 @@ async function vue(pool, u, q = {}) {
     if (d.statut === 'demandee' && !d.unite_id && age > 30 * 60000) ajouter('transport_non_affecte', 'transport_indisponible', [d.origine_id].filter((i) => ids.includes(i)).length ? [d.origine_id] : [d.destination_id], d.cree_le, 'moyenne', T(`Transport ${d.numero} sans véhicule affecté`, `Transport ${d.numero} with no vehicle assigned`), T('Le CCS ou le transporteur habilité affecte le véhicule.', 'Dispatch or the authorised carrier assigns the vehicle.'), ['demandes_transport']);
     else if (retard) ajouter('transport_retard', 'transport_retarde', [d.origine_id].filter((i) => ids.includes(i)).length ? [d.origine_id] : [d.destination_id], d.heure_souhaitee, 'moyenne', T(`Transport ${d.numero} en retard sur l’heure prévue`, `Transport ${d.numero} late against its planned time`), null, ['demandes_transport']);
   }
+  const nomEtab = new Map(etabs.map((e) => [e.id, e.nom]));
+  const transports = trs.rows.map((d) => ({ id: d.id, numero: d.numero, statut: d.statut, origine: nomEtab.get(d.origine_id) || '—', destination: nomEtab.get(d.destination_id) || '—',
+    unite: d.unite || null, attente_min: Math.round((maintenant - new Date(d.cree_le).getTime()) / 60000), heure_souhaitee: d.heure_souhaitee,
+    retard: !!(d.heure_souhaitee && ['demandee', 'acceptee'].includes(d.statut) && maintenant - new Date(d.heure_souhaitee).getTime() > 30 * 60000),
+    non_affecte: d.statut === 'demandee' && !d.unite_id })).sort((a, b) => Number(b.retard) - Number(a.retard) || b.attente_min - a.attente_min).slice(0, 200);
   const unique = [...new Map(interventions.map((i) => [i.id, i])).values()];
   const causes = Object.fromEntries(CAUSES.map((c) => [c, unique.filter((i) => i.cause === c).length]));
   // Correspondance NSA ↔ places : agrégée (aucun nom) ; la proposition reste aux responsables du placement
@@ -179,7 +205,7 @@ async function vue(pool, u, q = {}) {
   return { maintenant: new Date(maintenant).toISOString(), niveau, couverture: { connectes: totaux.connectes, total: totaux.etablissements,
       note: T(`Couverture : ${totaux.connectes} établissements connectés sur ${totaux.etablissements} dans ce périmètre. Les chiffres ne couvrent que les établissements connectés.`,
         `Coverage: ${totaux.connectes} connected facilities out of ${totaux.etablissements} in this scope. Figures cover connected facilities only.`) },
-    totaux, etablissements: lignes, interventions: unique.sort((a, b) => (a.priorite === 'haute' ? 0 : 1) - (b.priorite === 'haute' ? 0 : 1)), causes, correspondances,
+    totaux, etablissements: lignes, interventions: unique.sort((a, b) => (a.priorite === 'haute' ? 0 : 1) - (b.priorite === 'haute' ? 0 : 1)), causes, correspondances, transports,
     mesure_ms: Date.now() - t0 };
 }
 
@@ -225,7 +251,16 @@ async function rapport(pool, u, q = {}) {
   const cles = ['nsa', 'nsa_attente_chsld', 'civieres_occupees', 'civieres_libres', 'lits_hopital_libres', 'places_chsld_libres', 'admissions_prevues', 'transports_attente', 'escalade'];
   const tendance = Object.fromEntries(cles.map((k) => { const v = serie.map((s) => Number(s.totaux?.[k]) || 0);
     return [k, v.length ? { premier: v[0], dernier: v[v.length - 1], moyenne: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, mesures: v.length } : null]; }));
-  return { periode: q.periode || 'personnalise', jours, genere_le: new Date().toISOString(), niveau, couverture: actuel.couverture, totaux: actuel.totaux, causes: actuel.causes,
+  let avant_apres = null;
+  if (q.reference && /^\d{4}-\d{2}-\d{2}$/.test(String(q.reference))) {
+    const tous = (await pool.query('SELECT jour::text AS jour, totaux FROM chrono_regional_instantanes WHERE region_id = $1 ORDER BY jour', [niveau.id])).rows;
+    const moy = (rows, k) => (rows.length ? Math.round((rows.reduce((s, r) => s + (Number(r.totaux?.[k]) || 0), 0) / rows.length) * 10) / 10 : null);
+    const av = tous.filter((r) => r.jour < q.reference); const ap = tous.filter((r) => r.jour >= q.reference);
+    avant_apres = { reference: q.reference, jours_avant: av.length, jours_apres: ap.length,
+      indicateurs: Object.fromEntries(cles.map((k) => { const a = moy(av, k); const b = moy(ap, k); return [k, { avant: a, apres: b, ecart: a != null && b != null ? Math.round((b - a) * 10) / 10 : null }]; })),
+      note: u.langue === 'en' ? 'Averages of measured daily snapshots before and after the reference date. Not a causal estimate.' : 'Moyennes des instantanés quotidiens mesurés avant et après la date de référence. Ce n’est pas une estimation de causalité.' };
+  }
+  return { avant_apres, periode: q.periode || 'personnalise', jours, genere_le: new Date().toISOString(), niveau, couverture: actuel.couverture, totaux: actuel.totaux, causes: actuel.causes,
     interventions: actuel.interventions, tendance, serie: serie.map((s) => ({ jour: s.jour, interventions: s.interventions, nsa: s.totaux?.nsa, escalade: s.totaux?.escalade })),
     note: u.langue === 'en' ? 'Measured figures only (daily snapshots of connected facilities). Estimated gains are never shown as measured.' : 'Chiffres mesurés seulement (instantanés quotidiens des établissements connectés). Un gain estimé n’est jamais présenté comme mesuré.' };
 }

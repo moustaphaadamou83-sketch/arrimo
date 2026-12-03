@@ -26,6 +26,9 @@
     const tableau = (cols, lignesTab) => `<div class="tableau"><table><thead><tr>${cols.map((c) => `<th>${R(`c.${c}`)}</th>`).join('')}</tr></thead><tbody>${lignesTab.join('') || `<tr><td colspan="${cols.length}" class="note">${R('aucun')}</td></tr>`}</tbody></table></div>`;
     const fr = (x) => (x.fraicheur.ancienne ? `<span class="badge">${R('donnees_anciennes')}</span>` : '');
     const ligneEtab = (x) => `<tr data-rg-etab="${x.id}"><th><span class="donnee">${e(x.nom)}</span> ${fr(x)}<div class="note">${e(x.ville || '')} · ${R(`type.${x.type}`) || e(x.type)}</div></th>`;
+    const detailTransports = () => (v.transports?.length ? `<h3>${R('transports_detail')}</h3>${tableau(['numero', 'statut', 'origine', 'destination', 'vehicule', 'attente'],
+      v.transports.map((d) => `<tr><th>${e(d.numero)}</th><td>${e(tF(`transport_planifie.s_${d.statut}`))}${d.retard ? ` <b class="alerte-txt">${R('en_retard')}</b>` : ''}${d.non_affecte ? ` <b class="alerte-txt">${R('c.non_affectes')}</b>` : ''}</td>
+        <td>${e(d.origine)}</td><td>${e(d.destination)}</td><td>${d.unite ? e(d.unite) : '—'}</td><td>${R('minutes', { n: d.attente_min })}</td></tr>`))}` : '');
     const vues = {
       generale: () => `<div class="mvt-kpis">${kpi('hopitaux', T.hopitaux, 'etablissements', 'hopital')}${kpi('chsld', T.chsld, 'etablissements', 'chsld')}${kpi('autres', T.autres, 'etablissements', 'autre')}${kpi('transporteurs', T.transporteurs, 'transports')}
           ${kpi('lits_libres', `${T.lits_hopital_libres} / ${T.lits_hopital}`, 'capacites')}${kpi('civieres_libres', T.civieres_libres, 'urgences')}${kpi('patients_urgence', T.civieres_occupees, 'urgences')}${kpi('ambulances', T.ambulances_attendues, 'urgences')}
@@ -45,7 +48,7 @@
         <h3>${R('nominatif')}</h3><div id="rg-nsa-nom"><p class="note">${R('chargement')}</p></div>`,
       capacites: () => tableau(['etablissement', 'libres', 'confirmees', 'reservees', 'preparation', 'indisponibles', 'activite'], lignes.filter((x) => x.lits).map((x) => `${ligneEtab(x)}<td>${x.lits.libres}</td><td>${x.lits.confirmees}</td><td>${x.lits.reservees}</td><td>${x.lits.preparation}</td><td>${x.lits.indisponibles}</td><td class="note">${h(x.fraicheur.confirme_le)}</td></tr>`)),
       mouvements: () => tableau(['etablissement', 'demandes', 'admissions', 'bloquees'], lignes.filter((x) => x.hebergement).map((x) => `${ligneEtab(x)}<td>${x.hebergement.demandes_attente}</td><td>${x.hebergement.admissions_prevues}</td><td>${x.hebergement.admissions_bloquees}</td></tr>`)),
-      transports: () => `${tableau(['etablissement', 'en_attente', 'actifs', 'non_affectes'], lignes.filter((x) => x.transports.en_attente + x.transports.actifs).map((x) => `${ligneEtab(x)}<td>${x.transports.en_attente}</td><td>${x.transports.actifs}</td><td>${x.transports.non_affectes}</td></tr>`))}<p class="note">${R('transports_note')}</p>`,
+      transports: () => `${detailTransports()}${tableau(['etablissement', 'en_attente', 'actifs', 'non_affectes'], lignes.filter((x) => x.transports.en_attente + x.transports.actifs).map((x) => `${ligneEtab(x)}<td>${x.transports.en_attente}</td><td>${x.transports.actifs}</td><td>${x.transports.non_affectes}</td></tr>`))}<p class="note">${R('transports_note')}</p>`,
       anticipation: () => `<ul class="liste-simple">${[
           ...lignes.filter((x) => x.urgences && x.urgences.taux >= 80).map((x) => R('a_urgence', { e: x.nom, t: x.urgences.taux, a: x.urgences.ambulances_attendues })),
           ...lignes.filter((x) => x.hebergement?.admissions_prevues).map((x) => R('a_admissions', { e: x.nom, n: x.hebergement.admissions_prevues })),
@@ -58,7 +61,7 @@
       performance: () => `<h3>${R('causes_titre')}</h3>${tableau(['cause', 'nombre', 'evitable'], Object.entries(d.causes).filter(([, v]) => v).map(([c, v]) => `<tr><th>${R(`cause.${c}`)}</th><td>${v}</td><td>${['absence_place', 'ressources_indisponibles', 'autre'].includes(c) ? R('non') : R('oui')}</td></tr>`))}
         <p class="note">${R('causes_note')}</p>
         ${niveau.niveau === 'region' ? `<h3>${R('rapport_titre')}</h3><div class="ligne"><select id="rg-periode">${['quotidien', 'hebdomadaire', 'mensuel', 'trimestriel'].map((p) => `<option value="${p}">${R(`periode.${p}`)}</option>`).join('')}</select>
-          <button type="button" class="btn" data-rg-rapport="csv">${R('rapport_csv')}</button><button type="button" class="btn" data-rg-rapport="imprimer">${R('rapport_imprimer')}</button></div><div id="rg-rapport"></div>` : ''}`,
+          <label>${R('reference')} <input type="date" id="rg-reference"></label><button type="button" class="btn" data-rg-rapport="csv">${R('rapport_csv')}</button><button type="button" class="btn" data-rg-rapport="imprimer">${R('rapport_imprimer')}</button></div><div id="rg-rapport"></div>` : ''}`,
     };
     const dessiner = () => {
       v.querySelectorAll('.rg-sections [data-rg-section]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rgSection === etat.section)));
@@ -83,8 +86,22 @@
     const carte = async () => {
       const z = corps.querySelector('#rg-carte'); if (!z || !window.ArrimoCarte) { if (z) z.hidden = true; return; }
       // Grand réseau : au-delà de 300 points, la liste remplace la carte (aucun regroupement de marqueurs disponible) ; jamais d'interface bloquée
-      if (lignes.filter((x) => x.latitude != null).length > 300) { z.innerHTML = `<p class="note">${R('carte_liste')}</p>`; z.style.height = 'auto'; return; }
       const niv = (x) => (x.interventions.escalade || (x.urgences && x.urgences.taux >= 90) ? 'rouge' : (x.urgences && x.urgences.taux >= 75) || x.fraicheur.ancienne ? 'orange' : 'vert');
+      const geo = lignes.filter((x) => x.latitude != null);
+      if (geo.length > 300) {
+        // Grand réseau : regroupement des établissements par cases (≈ 20 × 20) ; chaque groupe montre le nombre et le niveau le plus élevé
+        const la = geo.map((x) => x.latitude); const lo = geo.map((x) => x.longitude);
+        const [a0, a1, o0, o1] = [Math.min(...la), Math.max(...la), Math.min(...lo), Math.max(...lo)]; const pa = (a1 - a0) / 20 || 1; const po = (o1 - o0) / 20 || 1;
+        const cases = new Map(); const rang = { vert: 0, orange: 1, rouge: 2 };
+        for (const x of geo) { const k = `${Math.floor((x.latitude - a0) / pa)}:${Math.floor((x.longitude - o0) / po)}`; if (!cases.has(k)) cases.set(k, []); cases.get(k).push(x); }
+        try {
+          await window.ArrimoCarte.dessiner(z, { langue: document.documentElement.lang === 'en' ? 'en' : 'fr', legende: true,
+            hopitaux: [...cases.values()].map((g) => { const pire = g.map(niv).sort((a, b) => rang[b] - rang[a])[0];
+              return { nom: g.length === 1 ? g[0].nom : R('groupe_carte', { n: g.length }), latitude: g.reduce((s, x) => s + x.latitude, 0) / g.length, longitude: g.reduce((s, x) => s + x.longitude, 0) / g.length,
+                niveau: pire, etiquette: String(g.length), details: [`${tF('regional.k.lits_libres')} : ${g.reduce((s, x) => s + (x.lits?.libres || 0), 0)}`, `${tF('regional.c.interventions')} : ${g.reduce((s, x) => s + x.interventions.escalade, 0)}`, ...g.slice(0, 8).map((x) => x.nom)] }; }) });
+        } catch { z.innerHTML = `<p class="note">${R('carte_indisponible')}</p>`; }
+        return;
+      }
       try {
         await window.ArrimoCarte.dessiner(z, { langue: document.documentElement.lang === 'en' ? 'en' : 'fr', legende: true,
           hopitaux: lignes.filter((x) => x.type === 'hopital' && x.latitude != null).map((x) => ({ id: x.id, nom: x.nom, latitude: x.latitude, longitude: x.longitude, niveau: niv(x),
@@ -94,20 +111,23 @@
     };
     const rapport = async (mode) => {
       const per = corps.querySelector('#rg-periode')?.value || 'hebdomadaire';
-      const r = await apiF('GET', `/chrono/regional/rapport?niveau=region&id=${niveau.id}&periode=${per}`).catch((err) => { corps.querySelector('#rg-rapport').innerHTML = `<p class="note">${e(err.message)}</p>`; return null; });
+      const r = await apiF('GET', `/chrono/regional/rapport?niveau=region&id=${niveau.id}&periode=${per}${corps.querySelector('#rg-reference')?.value ? `&reference=${corps.querySelector('#rg-reference').value}` : ''}`).catch((err) => { corps.querySelector('#rg-rapport').innerHTML = `<p class="note">${e(err.message)}</p>`; return null; });
       if (!r) return;
       const lignesT = Object.entries(r.tendance).map(([k, v]) => [tF(`regional.t.${k}`), v ? v.premier : '—', v ? v.dernier : '—', v ? v.moyenne : '—', v ? v.mesures : 0]);
       if (mode === 'csv') {
         const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+        const aa = r.avant_apres ? ['', [tF('regional.c.indicateur'), tF('regional.c.avant'), tF('regional.c.apres'), tF('regional.c.ecart')].map(q).join(';'), ...Object.entries(r.avant_apres.indicateurs).map(([k, x]) => [tF(`regional.t.${k}`), x.avant, x.apres, x.ecart].map(q).join(';'))] : [];
         const out = [[tF('regional.c.indicateur'), tF('regional.c.premier'), tF('regional.c.dernier'), tF('regional.c.moyenne'), tF('regional.c.mesures')].map(q).join(';'), ...lignesT.map((l) => l.map(q).join(';')), '',
           [tF('regional.c.etablissement'), tF('regional.c.lits'), tF('regional.c.urgences'), tF('regional.c.nsa'), tF('regional.c.demandes'), tF('regional.c.interventions')].map(q).join(';'),
-          ...lignes.map((x) => [x.nom, x.lits ? `${x.lits.libres}/${x.lits.total}` : '', x.urgences ? `${x.urgences.taux}%` : '', x.nsa ? (typeof x.nsa.patients === 'object' ? x.nsa.patients.libelle : x.nsa.patients) : '', x.hebergement?.demandes_attente ?? '', x.interventions.escalade].map(q).join(';')), '', q(r.note)];
+          ...lignes.map((x) => [x.nom, x.lits ? `${x.lits.libres}/${x.lits.total}` : '', x.urgences ? `${x.urgences.taux}%` : '', x.nsa ? (typeof x.nsa.patients === 'object' ? x.nsa.patients.libelle : x.nsa.patients) : '', x.hebergement?.demandes_attente ?? '', x.interventions.escalade].map(q).join(';')), ...aa, '', q(r.note)];
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
         a.download = `chrono-regional-${per}-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return;
       }
       const z = corps.querySelector('#rg-rapport');
-      z.innerHTML = `<section class="rg-rapport-imprimable"><h3>${R('titre')} · ${e(niveau.nom_en && document.documentElement.lang === 'en' ? niveau.nom_en : niveau.nom)} · ${R(`periode.${per}`)}</h3><p class="note">${e(r.couverture.note)}</p>
+      z.innerHTML = `<section class="rg-rapport-imprimable"><h3>${R('titre')} · ${e(niveau.nom_en && (document.documentElement.lang || '').startsWith('en') ? niveau.nom_en : niveau.nom)} · ${R(`periode.${per}`)}</h3><p class="note">${e(r.couverture.note)}</p>
         ${tableau(['indicateur', 'premier', 'dernier', 'moyenne', 'mesures'], lignesT.map((l) => `<tr><th>${e(l[0])}</th><td>${e(l[1])}</td><td>${e(l[2])}</td><td>${e(l[3])}</td><td>${e(l[4])}</td></tr>`))}
+        ${r.avant_apres ? `<h3>${R('avant_apres', { d: r.avant_apres.reference })}</h3>${tableau(['indicateur', 'avant', 'apres', 'ecart'], Object.entries(r.avant_apres.indicateurs).map(([k, x]) => `<tr><th>${e(tF(`regional.t.${k}`))}</th><td>${x.avant ?? '—'}</td><td>${x.apres ?? '—'}</td><td>${x.ecart ?? '—'}</td></tr>`))}
+          <p class="note">${R('avant_apres_jours', { a: r.avant_apres.jours_avant, b: r.avant_apres.jours_apres })} ${e(r.avant_apres.note)}</p>` : ''}
         <p class="note">${e(r.note)}</p></section>`;
       if (mode === 'imprimer') setTimeout(() => window.print(), 300);
     };

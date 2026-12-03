@@ -104,9 +104,11 @@ test('Exploration : services d’un établissement du périmètre (agrégés), r
   assert.strictEqual((await appel('region', 'GET', `/chrono/regional/etablissement/${ids.mb}?niveau=region&id=${ids.region}`)).status, 403);
 });
 
-test('Exploration : services d’un établissement du périmètre (agrégés), refus hors périmètre', async () => {
-  const r = await appel('region', 'GET', `/chrono/regional/etablissement/${ids.h2}?niveau=region&id=${ids.region}`);
-  assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.ok(r.body.services.length >= 1);
-  assert.ok(!JSON.stringify(r.body).match(/P-\d{5}/));
-  assert.strictEqual((await appel('region', 'GET', `/chrono/regional/etablissement/${ids.mb}?niveau=region&id=${ids.region}`)).status, 403);
+test('Supervision des transports (sans patient) et comparaison avant / après une date de référence', async () => {
+  const v = await appel('region', 'GET', `/chrono/regional?niveau=region&id=${ids.region}`);
+  assert.ok(Array.isArray(v.body.transports)); for (const d of v.body.transports) { assert.ok(d.numero && d.statut && 'unite' in d); assert.ok(!('patient_ref' in d)); }
+  await pool.query("INSERT INTO chrono_regional_instantanes (region_id, jour, totaux) VALUES ($1, current_date - 10, '{\"nsa\": 20}') ON CONFLICT DO NOTHING", [ids.region]);
+  const r = await appel('region', 'GET', `/chrono/regional/rapport?niveau=region&id=${ids.region}&periode=mensuel&reference=${new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10)}`);
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.body.avant_apres.jours_avant, 1); assert.strictEqual(r.body.avant_apres.indicateurs.nsa.avant, 20);
+  assert.ok(r.body.avant_apres.jours_apres >= 1); assert.match(r.body.avant_apres.note, /causalit/);
 });

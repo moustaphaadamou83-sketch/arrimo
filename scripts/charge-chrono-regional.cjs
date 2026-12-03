@@ -41,10 +41,14 @@ const CR = require('../src/chrono-regional');
     const generation = Date.now() - t0;
     const u = { id: null, role: 'gestionnaire', gestionnaire: true, etabs: [], langue: 'fr' };
     const temps = [];
-    for (let i = 0; i < 10; i += 1) { const a = Date.now(); const r = await CR.vue(pool, u, { niveau: 'region', id: region }); temps.push(Date.now() - a); if (i === 0 && r.totaux.etablissements < N) throw new Error('périmètre incomplet'); }
+    for (let i = 0; i < 10; i += 1) { const a = Date.now(); const r = await CR.vue(pool, u, { niveau: 'region', id: region, sansCache: true }); temps.push(Date.now() - a); if (i === 0 && r.totaux.etablissements < N) throw new Error('périmètre incomplet'); }
     temps.sort((a, b) => a - b);
     const lits = (await pool.query("SELECT count(*)::int n FROM lits l JOIN etablissements e ON e.id = l.etablissement_id WHERE e.code LIKE 'CH%'")).rows[0].n;
-    resultats.push({ etablissements: N, lits, generation_ms: generation, vue_mediane_ms: temps[5], vue_p95_ms: temps[9], vue_min_ms: temps[0] });
+    // Utilisateurs simultanés : 25 puis 50 consultations lancées en même temps (même pool de connexions que le serveur)
+    const simult = {};
+    for (const [k, partage] of [[25, false], [50, false], [50, true]]) { const a0 = Date.now(); const t = await Promise.all(Array.from({ length: k }, async (_, i) => { const a = Date.now(); await CR.vue(pool, { ...u, id: i }, { niveau: 'region', id: region, sansCache: !partage }); return Date.now() - a; }));
+      t.sort((x, y) => x - y); const n = `u${k}${partage ? '_partage' : '_sans_partage'}`; simult[`${n}_total_ms`] = Date.now() - a0; simult[`${n}_p95_ms`] = t[Math.floor(k * 0.95) - 1]; }
+    resultats.push({ etablissements: N, lits, generation_ms: generation, vue_mediane_ms: temps[5], vue_p95_ms: temps[9], vue_min_ms: temps[0], ...simult });
     console.log(JSON.stringify(resultats[resultats.length - 1]));
   }
   await pool.end();
