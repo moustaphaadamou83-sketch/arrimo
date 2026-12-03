@@ -248,7 +248,41 @@ async function calculerVue(pool, u, q = {}) {
     const pl = chsldLibres.map((c) => ({ id: c.id, nom: c.nom, libres: c.lits.libres, confirmees: c.lits.confirmees, km: distanceKm(x, c) })).filter((y) => y.km != null).sort((a, b) => a.km - b.km).slice(0, 3);
     return { hopital: x.nom, hopital_id: x.id, nsa_attente_chsld: x.nsa.attente_chsld, places: pl };
   });
-  return { maintenant: new Date(maintenant).toISOString(), niveau, couverture: { connectes: totaux.connectes, total: totaux.etablissements,
+  // Annuaire opérationnel (cahier du 3 déc. 2026) : distance à vol d'oiseau et temps ESTIMÉ depuis l'établissement de référence
+  // (le premier établissement de l'utilisateur dans le périmètre), niveau de pression ; jamais présentés comme un itinéraire vérifié.
+  const ref = lignes.find((x) => siens.has(x.id)) || null;
+  for (const x of lignes) {
+    const km = ref && x.id !== ref.id ? distanceKm(ref, x) : null;
+    x.distance_km = km; x.minutes_estimees = km == null ? null : Math.round((km / 70) * 60 + 5);
+    const occ = x.lits?.total ? (x.lits.occupes + x.lits.reservees) / x.lits.total : null;
+    // Hébergement : un établissement plein est normal (séjour) ; la pression ne monte que si aucune place n'est libre ET des demandes attendent
+    if (x.type !== 'hopital') x.pression = !x.lits ? 'inconnue' : x.lits.libres === 0 && x.hebergement?.demandes_attente ? 'orange' : x.lits.libres === 0 ? 'jaune' : 'vert';
+    else {
+      const taux = x.urgences ? x.urgences.taux / 100 : occ;
+      x.pression = taux == null ? 'inconnue' : taux >= 0.9 ? 'rouge' : taux >= 0.8 ? 'orange' : taux >= 0.65 ? 'jaune' : 'vert';
+    }
+  }
+  const regionsIds = [...new Set(etabs.map((e) => e.region_id).filter(Boolean))];
+  const organisations = (await pool.query(`SELECT o.id, o.nom, o.type, o.profils, r.nom AS region,
+      count(u.id) FILTER (WHERE u.actif)::int AS vehicules,
+      count(u.id) FILTER (WHERE u.actif AND COALESCE(ev.etat, 'disponible') = 'disponible')::int AS disponibles,
+      count(u.id) FILTER (WHERE u.actif AND ev.etat IN ('en_route', 'transport_hopital', 'sur_place', 'affecte', 'en_mission'))::int AS en_mission,
+      count(u.id) FILTER (WHERE u.actif AND ev.etat IN ('immobilise', 'hors_service', 'a_l_hopital', 'remise'))::int AS immobilises,
+      max(ev.modifie_le) AS actualise_le
+    FROM organisations_secours o LEFT JOIN regions r ON r.id = o.region_id LEFT JOIN unites_secours u ON u.organisation_id = o.id LEFT JOIN etats_vehicules ev ON ev.unite_id = u.id
+    WHERE o.actif AND o.region_id = ANY($1) GROUP BY o.id, r.nom ORDER BY o.type, o.nom`, [regionsIds])).rows;
+  // Prévisions (2, 6, 12, 24 h, 7 jours) : libres actuels + sorties PRÉVUES enregistrées − admissions prévues ; une estimation explicable
+  const sorties = (await pool.query(`SELECT e.type_etablissement = 'hopital' AS hop, h,
+      count(l.id) FILTER (WHERE l.etat = 'occupe' AND l.sortie_prevue <= now() + make_interval(hours => h))::int AS sorties
+    FROM unnest(ARRAY[2, 6, 12, 24, 168]) h CROSS JOIN lits l JOIN etablissements e ON e.id = l.etablissement_id
+    WHERE l.actif AND l.etablissement_id = ANY($1) GROUP BY 1, 2`, [ids])).rows;
+  const prevue = (hop, h) => sorties.find((x) => x.hop === hop && x.h === h)?.sorties || 0;
+  const previsions = { source: T('Sorties prévues saisies dans Arrimo, admissions acceptées et ambulances annoncées ; estimation, pas une garantie.', 'Planned discharges entered in Arrimo, accepted admissions and announced ambulances; an estimate, not a guarantee.'),
+    horizons: [2, 6, 12, 24, 168].map((hh) => ({ heures: hh,
+      lits_hopital_libres: Math.max(0, totaux.lits_hopital_libres + prevue(true, hh) - (hh <= 2 ? totaux.ambulances_attendues : 0)), sorties_hopital: prevue(true, hh),
+      places_libres: Math.max(0, totaux.places_chsld_libres + prevue(false, hh) - totaux.admissions_prevues), sorties_hebergement: prevue(false, hh) })),
+    risque: lignes.filter((x) => x.pression === 'rouge').map((x) => x.nom) };
+  return { maintenant: new Date(maintenant).toISOString(), niveau, reference: ref ? { id: ref.id, nom: ref.nom } : null, organisations, previsions, couverture: { connectes: totaux.connectes, total: totaux.etablissements,
       note: T(`Couverture : ${totaux.connectes} établissements connectés sur ${totaux.etablissements} dans ce périmètre. Les chiffres ne couvrent que les établissements connectés.`,
         `Coverage: ${totaux.connectes} connected facilities out of ${totaux.etablissements} in this scope. Figures cover connected facilities only.`) },
     totaux, etablissements: lignes, interventions: unique.sort((a, b) => (a.priorite === 'haute' ? 0 : 1) - (b.priorite === 'haute' ? 0 : 1)), causes, correspondances, transports,
@@ -326,6 +360,37 @@ async function detailEtablissement(pool, u, etabId, q = {}) {
 }
 
 /**
+ * Recherche de capacité (cahier du 3 déc. 2026) : lits ou places LIBRES d'un type donné dans le périmètre autorisé, avec la distance,
+ * le temps estimé, l'heure de libération et la fraîcheur de la confirmation. Une disponibilité non confirmée depuis 24 h n'est jamais
+ * présentée comme garantie. Aucune réservation ni attribution : la demande suit les procédures officielles.
+ */
+async function rechercherCapacite(pool, u, q = {}) {
+  const { etabs } = await etablissementsDe(pool, u, q);
+  const ids = etabs.map((e) => e.id); const siens = new Set((u.etabs || []).map(Number));
+  const ref = etabs.find((e) => siens.has(e.id)) || null;
+  const types = (await pool.query(`SELECT DISTINCT t.code, t.nom, t.nom_en, t.ordre FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etablissement_id = ANY($1) ORDER BY t.ordre`, [ids])).rows;
+  const type = String(q.type || '');
+  if (!type) return { types, resultats: [] };
+  const rows = (await pool.query(`SELECT l.etablissement_id, count(*)::int libres, count(*) FILTER (WHERE l.disponibilite_confirmee_le >= now() - interval '24 hours')::int confirmees,
+      min(l.etat_depuis) AS libre_depuis, max(l.disponibilite_confirmee_le) AS confirme_le
+    FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etat = 'libre' AND t.code = $2 AND l.etablissement_id = ANY($1) GROUP BY 1`, [ids, type])).rows;
+  const bientot = (await pool.query(`SELECT l.etablissement_id, min(l.sortie_prevue) AS prochaine FROM lits l JOIN types_unite t ON t.id = l.type_id
+    WHERE l.actif AND l.etat = 'occupe' AND l.sortie_prevue > now() AND t.code = $2 AND l.etablissement_id = ANY($1) GROUP BY 1`, [ids, type])).rows;
+  const parEtab = new Map(etabs.map((e) => [e.id, e]));
+  const resultats = [...new Set([...rows.map((r) => r.etablissement_id), ...bientot.map((r) => r.etablissement_id)])].map((id) => {
+    const e = parEtab.get(id); const r = rows.find((x) => x.etablissement_id === id) || {}; const b = bientot.find((x) => x.etablissement_id === id);
+    const km = ref && ref.id !== id ? distanceKm(ref, e) : null;
+    return { id, nom: e.nom, type: e.type_etablissement, ville: e.ville, libres: r.libres || 0, confirmees: r.confirmees || 0, garantie: false,
+      fraicheur: r.confirme_le ? (Date.now() - new Date(r.confirme_le).getTime() <= 86400000 ? 'confirmee_24h' : 'ancienne') : 'non_confirmee',
+      libre_depuis: r.libre_depuis || null, prochaine_liberation: b?.prochaine || null, distance_km: km, minutes_estimees: km == null ? null : Math.round((km / 70) * 60 + 5),
+      validation: 'demande_a_transmettre' };
+  }).sort((a, b) => (b.libres > 0) - (a.libres > 0) || (a.distance_km ?? 9999) - (b.distance_km ?? 9999));
+  return { types, type, reference: ref ? { id: ref.id, nom: ref.nom } : null, resultats,
+    note: u.langue === 'en' ? 'Declared availability, not a reservation. Distances and times are straight-line estimates. Send the request through the official procedure.'
+      : 'Disponibilité déclarée, pas une réservation. Distances et temps : estimations à vol d’oiseau. Transmettre la demande selon la procédure officielle.' };
+}
+
+/**
  * Cartes « Chrono — Intelligence territoriale » de l'accueil (cahier du 3 déc. 2026) : un résumé par périmètre, calculé par le MÊME moteur
  * (vue, en cache partagé). Un périmètre non activé est signalé comme tel, jamais rempli de chiffres inventés.
  */
@@ -363,6 +428,7 @@ async function accueil(pool, u, etabId) {
 }
 
 function brancher(api, pool, route) {
+  api.get('/chrono/regional/capacites', route((req) => rechercherCapacite(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/accueil', route((req) => accueil(pool, req.utilisateur, req.query.etablissement_id)));
   api.get('/chrono/regional/etablissement/:id', route((req) => detailEtablissement(pool, req.utilisateur, Number(req.params.id), req.query)));
   api.get('/chrono/regional/rapport', route((req) => rapport(pool, req.utilisateur, req.query)));
@@ -370,4 +436,4 @@ function brancher(api, pool, route) {
   api.get('/chrono/regional', route((req) => vue(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/nsa', route((req) => nsaNominatif(pool, req.utilisateur, req.query)));
 }
-module.exports = { accueil, partenairesDe, perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };
+module.exports = { rechercherCapacite, accueil, partenairesDe, perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };

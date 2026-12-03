@@ -1001,7 +1001,7 @@ button.flux-groupe:focus-visible { outline: 3px solid var(--principal); outline-
 .acc-kpi-c .acc-kpi { padding-right: 44px; }
 .acc-kpi-i { position: absolute; top: 2px; right: 2px; width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; border-radius: 10px; color: var(--texte-2-fond); cursor: pointer; z-index: 1; }
 .acc-kpi-i:hover { color: var(--principal); background: rgba(14,94,111,.08); } .acc-kpi-i:focus-visible { outline: 3px solid var(--principal); outline-offset: 0; }
-.acc-kpi-fiche { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; } .acc-kpi-fiche dt { font-weight: 700; color: var(--texte-2-fond); } .acc-kpi-fiche dd { margin: 0; }
+.acc-kpi-fiche { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 14px; } .acc-kpi-fiche dt, .acc-kpi-fiche dd { min-width: 0; overflow-wrap: anywhere; } .acc-kpi-fiche dt { font-weight: 700; color: var(--texte-2-fond); } .acc-kpi-fiche dd { margin: 0; }
 /* Grille sans espaces vides : les cartes gardent la hauteur de leur contenu (aucun étirement artificiel) */
 .acc-grille { align-items: start; }
 .acc-grille > * > .panneau-c, .acc-grille > .panneau-c { height: auto; }

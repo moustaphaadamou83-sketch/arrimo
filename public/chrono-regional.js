@@ -24,6 +24,7 @@
       <div class="rg-corps"></div><p class="note">${R('mesure', { ms: d.mesure_ms, h: h(d.maintenant) })}</p>`;
     const corps = v.querySelector('.rg-corps');
     const tableau = (cols, lignesTab) => `<div class="tableau"><table><thead><tr>${cols.map((c) => `<th>${R(`c.${c}`)}</th>`).join('')}</tr></thead><tbody>${lignesTab.join('') || `<tr><td colspan="${cols.length}" class="note">${R('aucun')}</td></tr>`}</tbody></table></div>`;
+    const tableau2 = (cols, lignesTab) => `<div class="tableau"><table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${lignesTab.join('')}</tbody></table></div>`;
     const fr = (x) => (x.fraicheur.ancienne ? `<span class="badge">${R('donnees_anciennes')}</span>` : '');
     const ligneEtab = (x) => `<tr data-rg-etab="${x.id}"><th><span class="donnee">${e(x.nom)}</span> ${fr(x)}<div class="note">${e(x.ville || '')} · ${R(`type.${x.type}`) || e(x.type)}</div></th>`;
     const detailTransports = () => (v.transports?.length ? `<h3>${R('transports_detail')}</h3>${tableau(['numero', 'statut', 'origine', 'destination', 'vehicule', 'attente'],
@@ -36,25 +37,33 @@
           ${kpi('preparation', T.chambres_preparation, 'capacites')}${kpi('admissions', T.admissions_prevues, 'mouvements')}${kpi('transports_attente', T.transports_attente, 'transports')}${kpi('transports_actifs', T.transports_actifs, 'transports')}
           ${kpi('vigilance', T.vigilance, 'interventions')}${kpi('escalade', T.escalade, 'interventions', '', T.escalade ? 'alerte' : '')}${kpi('blocages', d.interventions.length, 'interventions', '', d.interventions.length ? 'alerte' : '')}</div>
         <div class="rg-carte" id="rg-carte"></div><p class="note">${R('carte_note')}</p>`,
-      etablissements: () => tableau(['etablissement', 'lits', 'urgences', 'nsa', 'demandes', 'transports', 'interventions', 'activite'],
+      etablissements: () => `${d.reference ? `<p class="note">${R('x2.ref', { e: d.reference.nom })}</p>` : ''}${tableau2([R('c.etablissement'), R('x2.pression'), R('x2.distance'), R('x2.temps')],
+        lignes.filter((x) => !etat.filtre || (etat.filtre === 'autre' ? !['hopital', 'chsld'].includes(x.type) : x.type === etat.filtre)).map((x) => `${ligneEtab(x)}<td><span class="badge rg-p-${x.pression}">${R(`x2.niv.${x.pression}`)}</span></td>
+          <td class="num">${x.distance_km == null ? '—' : R('x2.km', { n: x.distance_km })}</td><td class="num">${x.minutes_estimees == null ? '—' : R('x2.min', { n: x.minutes_estimees })}</td></tr>`))}
+        <h3>${R('x2.secours_titre')}</h3>${(d.organisations || []).length ? tableau2([R('x2.organisation'), R('x2.type'), R('x2.vehicules'), R('x2.disponibles'), R('x2.en_mission'), R('x2.immobilises'), R('x2.actualise')],
+          d.organisations.map((o) => `<tr><th><span class="donnee">${e(o.nom)}</span><div class="note">${e(o.region || '')}</div></th><td>${R(`x2.t_org.${o.type}`) || e(o.type)}</td><td class="num">${o.vehicules}</td><td class="num">${o.disponibles}</td><td class="num">${o.en_mission}</td><td class="num">${o.immobilises}</td><td class="note">${h(o.actualise_le)}</td></tr>`))
+          : `<p class="note">${R('x2.aucun_secours')}</p>`}
+        <h3>${R('s.etablissements')}</h3>${tableau(['etablissement', 'lits', 'urgences', 'nsa', 'demandes', 'transports', 'interventions', 'activite'],
         lignes.filter((x) => !etat.filtre || (etat.filtre === 'autre' ? !['hopital', 'chsld'].includes(x.type) : x.type === etat.filtre)).map((x) => `${ligneEtab(x)}<td>${x.lits ? `${x.lits.libres} / ${x.lits.total}` : '—'}</td>
           <td>${x.urgences ? `${x.urgences.taux} %` : '—'}</td><td>${x.nsa ? n(x.nsa.patients) : '—'}</td><td>${x.hebergement ? x.hebergement.demandes_attente : '—'}</td><td>${x.transports.en_attente + x.transports.actifs}</td>
-          <td>${x.interventions.escalade}</td><td class="note">${h(x.fraicheur.derniere_activite)}</td></tr>`)),
+          <td>${x.interventions.escalade}</td><td class="note">${h(x.fraicheur.derniere_activite)}</td></tr>`))}`,
       urgences: () => tableau(['etablissement', 'civieres', 'occupees', 'libres', 'taux', 'ambulances', 'statut'], lignes.filter((x) => x.urgences).sort((a, b) => b.urgences.taux - a.urgences.taux)
         .map((x) => `${ligneEtab(x)}<td>${x.urgences.civieres}</td><td>${x.urgences.occupees}</td><td>${x.urgences.libres}</td><td><b class="${x.urgences.taux >= 90 ? 'alerte-txt' : ''}">${x.urgences.taux} %</b></td><td>${x.urgences.ambulances_attendues}</td><td>${x.urgences.statut_declare ? R(`statut.${x.urgences.statut_declare}`) : '—'}</td></tr>`)),
       nsa: () => `${tableau(['etablissement', 'nsa', 'nsa_chsld', 'nsa_readaptation', 'nsa_domicile', 'mediane', 'cumul', 'prolonges'], lignes.filter((x) => x.type === 'hopital' && x.nsa)
           .map((x) => `${ligneEtab(x)}<td>${n(x.nsa.patients)}</td><td>${n(x.nsa.attente_chsld)}</td><td>${n(x.nsa.attente_readaptation)}</td><td>${n(x.nsa.attente_domicile)}</td><td>${x.nsa.mediane_j == null ? '—' : R('jours', { n: x.nsa.mediane_j })}</td><td>${x.nsa.journees_cumulees ?? '—'}</td><td>${n(x.nsa.prolonges)}</td></tr>`))}
         <h3>${R('correspondances')}</h3>${d.correspondances.length ? `<ul class="liste-simple">${d.correspondances.map((c) => `<li><b class="donnee">${e(c.hopital)}</b> · ${R('nsa_attente', { n: typeof c.nsa_attente_chsld === 'object' ? c.nsa_attente_chsld.libelle : c.nsa_attente_chsld })} → ${c.places.map((p) => `${e(p.nom)} (${R('km', { km: p.km })}, ${R('places', { n: p.libres })}${p.confirmees ? `, ${R('confirmees', { n: p.confirmees })}` : ''})`).join(' ; ') || R('aucune_place')}</li>`).join('')}</ul><p class="note">${R('correspondances_note')}</p>` : `<p class="note">${R('aucun')}</p>`}
         <h3>${R('nominatif')}</h3><div id="rg-nsa-nom"><p class="note">${R('chargement')}</p></div>`,
-      capacites: () => tableau(['etablissement', 'libres', 'confirmees', 'reservees', 'preparation', 'indisponibles', 'activite'], lignes.filter((x) => x.lits).map((x) => `${ligneEtab(x)}<td>${x.lits.libres}</td><td>${x.lits.confirmees}</td><td>${x.lits.reservees}</td><td>${x.lits.preparation}</td><td>${x.lits.indisponibles}</td><td class="note">${h(x.fraicheur.confirme_le)}</td></tr>`)),
+      capacites: () => `<section class="panneau-c rg-cap"><h3>${R('x2.cap_titre')}</h3><div id="rg-cap"><p class="note">${R('chargement')}</p></div></section>` + tableau(['etablissement', 'libres', 'confirmees', 'reservees', 'preparation', 'indisponibles', 'activite'], lignes.filter((x) => x.lits).map((x) => `${ligneEtab(x)}<td>${x.lits.libres}</td><td>${x.lits.confirmees}</td><td>${x.lits.reservees}</td><td>${x.lits.preparation}</td><td>${x.lits.indisponibles}</td><td class="note">${h(x.fraicheur.confirme_le)}</td></tr>`)),
       mouvements: () => tableau(['etablissement', 'demandes', 'admissions', 'bloquees'], lignes.filter((x) => x.hebergement).map((x) => `${ligneEtab(x)}<td>${x.hebergement.demandes_attente}</td><td>${x.hebergement.admissions_prevues}</td><td>${x.hebergement.admissions_bloquees}</td></tr>`)),
       transports: () => `${detailTransports()}${tableau(['etablissement', 'en_attente', 'actifs', 'non_affectes'], lignes.filter((x) => x.transports.en_attente + x.transports.actifs).map((x) => `${ligneEtab(x)}<td>${x.transports.en_attente}</td><td>${x.transports.actifs}</td><td>${x.transports.non_affectes}</td></tr>`))}<p class="note">${R('transports_note')}</p>`,
-      anticipation: () => `<ul class="liste-simple">${[
+      anticipation: () => `${d.previsions ? `<h3>${R('x2.prev_titre')}</h3>${tableau2([R('x2.horizon'), R('x2.lits_prevus'), R('x2.sorties'), R('x2.places_prevues'), R('x2.sorties')],
+          d.previsions.horizons.map((p) => `<tr><th>${p.heures === 168 ? R('x2.j7') : R('x2.h', { n: p.heures })}</th><td class="num">${p.lits_hopital_libres}</td><td class="num">${p.sorties_hopital}</td><td class="num">${p.places_libres}</td><td class="num">${p.sorties_hebergement}</td></tr>`))}
+          <p class="note">${e(d.previsions.source)}</p>${d.previsions.risque.length ? `<p><b class="alerte-txt">${R('x2.risque', { e: d.previsions.risque.join(', ') })}</b></p>` : ''}` : ''}<ul class="liste-simple">${[
           ...lignes.filter((x) => x.urgences && x.urgences.taux >= 80).map((x) => R('a_urgence', { e: x.nom, t: x.urgences.taux, a: x.urgences.ambulances_attendues })),
           ...lignes.filter((x) => x.hebergement?.admissions_prevues).map((x) => R('a_admissions', { e: x.nom, n: x.hebergement.admissions_prevues })),
           ...lignes.filter((x) => x.lits && x.lits.libres === 0 && x.type !== 'hopital').map((x) => R('a_complet', { e: x.nom }))].map((s) => `<li>${e(s)}</li>`).join('') || `<li class="note">${R('aucun')}</li>`}</ul><p class="note">${R('anticipation_note')}</p>`,
       interventions: () => `${d.interventions.length ? `<div class="liste">${d.interventions.map((i) => `<article class="item mvt-carte etat-${i.priorite === 'haute' ? 'a_traiter' : 'en_cours'}"><div>
-          <div><b>${R(`i.${i.type}`)}</b> <span class="badge">${R(`cause.${i.cause}`)}</span> <span class="pastille">${R(`priorite.${i.priorite}`)}</span>${i.evitable ? ` <span class="note">${R('evitable')}</span>` : ''}</div>
+          <div><b>${R(`i.${i.type}`)}</b> <span class="badge">${R(`cause.${i.cause}`)}</span> <span class="badge">${R(`priorite.${i.priorite}`)}</span>${i.evitable ? ` <span class="note">${R('evitable')}</span>` : ''}</div>
           <div><span class="donnee">${e(i.etablissements.join(', '))}</span>${i.duree_min != null ? ` · <span class="note">${R('depuis', { d: i.duree_min >= 1440 ? R('jours', { n: Math.floor(i.duree_min / 1440) }) : `${i.duree_min} min` })}</span>` : ''}</div>
           <div><span class="note">${R('action')}</span> <b>${e(i.action_attendue)}</b> · <span class="note">${R('responsable')}</span> ${e(i.responsable)}</div>
           ${i.recommandation ? `<div class="note"><b>OG</b> ${e(i.recommandation)}</div>` : ''}<div class="note">${R('sources', { s: i.sources.map((x) => tF(`regional.src.${x}`) || x).join(', ') })}</div></div></article>`).join('')}</div>` : `<p class="note">${R('aucun')}</p>`}`,
@@ -69,6 +78,7 @@
       corps.querySelectorAll('[data-rg-section]').forEach((b) => { b.onclick = () => { etat.section = b.dataset.rgSection; etat.filtre = b.dataset.rgFiltre || null; dessiner(); }; });
       if (etat.section === 'generale') carte();
       if (etat.section === 'nsa') nominatif();
+      if (etat.section === 'capacites') capacite();
       corps.querySelectorAll('[data-rg-rapport]').forEach((b) => { b.onclick = () => rapport(b.dataset.rgRapport); });
       // Exploration : un clic sur un établissement affiche ses services (lits agrégés)
       corps.querySelectorAll('tr[data-rg-etab]').forEach((tr) => { tr.style.cursor = 'pointer'; tr.tabIndex = 0; tr.title = R('detail_aide');
@@ -130,6 +140,19 @@
           <p class="note">${R('avant_apres_jours', { a: r.avant_apres.jours_avant, b: r.avant_apres.jours_apres })} ${e(r.avant_apres.note)}</p>` : ''}
         <p class="note">${e(r.note)}</p></section>`;
       if (mode === 'imprimer') setTimeout(() => window.print(), 300);
+    };
+    // Recherche de capacité compatible (même moteur ; disponibilité déclarée, jamais garantie ; demande par la procédure officielle)
+    const capacite = async (type = etat.capType || '') => {
+      const z = corps.querySelector('#rg-cap'); if (!z) return;
+      const base = `niveau=${encodeURIComponent(niveau.niveau)}${niveau.id ? `&id=${niveau.id}` : ''}${niveau.code ? `&code=${encodeURIComponent(niveau.code)}` : ''}`;
+      const r = await apiF('GET', `/chrono/regional/capacites?${base}&type=${encodeURIComponent(type)}`).catch(() => null); if (!r) { z.innerHTML = `<p class="note">${R('aucun')}</p>`; return; }
+      const en = (document.documentElement.lang || '').startsWith('en');
+      z.innerHTML = `<form class="ligne rg-cap-form"><label for="rg-cap-type">${R('x2.cap_type')}</label><select id="rg-cap-type"><option value="">${R('x2.cap_choisir')}</option>${r.types.map((t) => `<option value="${e(t.code)}"${t.code === type ? ' selected' : ''}>${e(en && t.nom_en ? t.nom_en : t.nom)}</option>`).join('')}</select><button class="btn principal" type="submit">${R('x2.cap_chercher')}</button></form>
+        ${type ? (r.resultats.length ? tableau2([R('c.etablissement'), R('x2.libres'), R('x2.confirmees'), R('x2.fraicheur'), R('x2.prochaine'), R('x2.distance'), R('x2.temps')], r.resultats.map((x) => `<tr data-rg-etab="${x.id}"><th><span class="donnee">${e(x.nom)}</span><div class="note">${e(x.ville || '')} · <span class="badge">${R('x2.non_garantie')}</span></div></th>
+          <td class="num"><b>${x.libres}</b></td><td class="num">${x.confirmees}</td><td><span class="badge rg-f-${x.fraicheur}">${R(`x2.fr.${x.fraicheur}`)}</span></td><td class="note">${x.prochaine_liberation ? h(x.prochaine_liberation) : '—'}</td>
+          <td class="num">${x.distance_km == null ? '—' : R('x2.km', { n: x.distance_km })}</td><td class="num">${x.minutes_estimees == null ? '—' : R('x2.min', { n: x.minutes_estimees })}</td></tr>`)) : `<p class="note">${R('x2.cap_aucun')}</p>`) : ''}
+        <p class="note">${e(r.note || '')}</p>`;
+      z.querySelector('form').onsubmit = (ev) => { ev.preventDefault(); etat.capType = z.querySelector('#rg-cap-type').value; capacite(etat.capType); };
     };
     const nominatif = async () => {
       const z = corps.querySelector('#rg-nsa-nom'); if (!z) return;

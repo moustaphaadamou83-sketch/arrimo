@@ -537,3 +537,19 @@ a.ct-carte:focus-visible { outline: 2px solid var(--secondaire); outline-offset:
 .chr-p.actif { border-color: var(--principal-plein); background: var(--principal-plein); color: #fff; }
 .chr-p-niv { font-size: var(--t-libelle); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; opacity: .85; }
 .chr-p-nom { font-size: var(--t-note); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Chrono régional : pression et fraîcheur (statuts seulement) */
+.badge.rg-p-rouge { background: var(--critique); color: #fff; } .badge.rg-p-orange { background: var(--attention); color: #1F2937; }
+.badge.rg-p-jaune { background: var(--attention-fond); color: var(--attention-texte); } .badge.rg-p-vert { background: var(--succes); color: #fff; }
+.badge.rg-f-ancienne, .badge.rg-f-non_confirmee { background: var(--attention-fond); color: var(--attention-texte); }
+.rg-cap-form { flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; } .rg-cap-form select { min-width: 220px; max-width: 100%; }
+/* Barre supérieure à 1280–1500 px (contrôle visuel du 3 déc. 2026) : plus aucun défilement horizontal ni chevauchement, en français
+   comme en anglais. L'ambiance passe au sélecteur compact ; la densité reste dans Paramètres ; nom et établissement abrégés (infobulle). */
+@media (max-width: 1500px) {
+  :root[data-design="v2"] body.nav-verticale .ambiance-seg { display: none; }
+  :root[data-design="v2"] body.nav-verticale .barre-ambiance { display: inline-flex !important; }
+  :root[data-design="v2"] body.nav-verticale .barre-densite { display: none !important; }
+  :root[data-design="v2"] body.nav-verticale .barre .marque { flex: 0 1 auto; min-width: 0; }
+  :root[data-design="v2"] body.nav-verticale .barre .marque small { max-width: 150px; }
+  :root[data-design="v2"] body.nav-verticale .ctx { flex: none; }
+  :root[data-design="v2"] body.nav-verticale .ctx select { width: 200px; max-width: 200px; text-overflow: ellipsis; }
+}

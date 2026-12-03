@@ -163,3 +163,18 @@ test('Démonstration : régions, provinces et groupes fictifs activés, idempote
   assert.strictEqual((await pool.query("SELECT count(*)::int n FROM groupes_ressources WHERE code LIKE 'GRP-DEMO-%'")).rows[0].n, 2);
   assert.ok((await pool.query("SELECT nom FROM groupes_ressources WHERE code LIKE 'GRP-DEMO-%'")).rows.every((g) => /fictif/.test(g.nom)));
 });
+
+test('Annuaire, prévisions et recherche de capacité : estimations explicites, jamais garanties, refus hors périmètre', async () => {
+  const v = (await appel('dir1', 'GET', `/chrono/regional?niveau=region&id=${ids.region}`)).body;
+  assert.ok(Array.isArray(v.organisations) && v.organisations.length >= 1, 'services ambulanciers de la région');
+  assert.deepStrictEqual(v.previsions.horizons.map((p) => p.heures), [2, 6, 12, 24, 168]);
+  assert.match(v.previsions.source, /estimation/);
+  const autre = v.etablissements.find((x) => x.id !== ids.h1 && x.distance_km != null);
+  assert.ok(autre && autre.minutes_estimees > 0, 'distance et temps estimés depuis l’établissement de référence');
+  assert.ok(v.etablissements.filter((x) => x.type !== 'hopital').every((x) => x.pression !== 'rouge'), 'un hébergement plein n’est pas une pression critique');
+  const c = (await appel('dir1', 'GET', `/chrono/regional/capacites?niveau=region&id=${ids.region}`)).body;
+  assert.ok(c.types.length > 0);
+  const r = (await appel('dir1', 'GET', `/chrono/regional/capacites?niveau=region&id=${ids.region}&type=${c.types[0].code}`)).body;
+  assert.ok(r.resultats.every((x) => x.garantie === false && ['confirmee_24h', 'ancienne', 'non_confirmee'].includes(x.fraicheur)));
+  assert.strictEqual((await appel('quebec', 'GET', `/chrono/regional/capacites?niveau=region&id=${ids.region}&type=MED`)).status, 403);
+});

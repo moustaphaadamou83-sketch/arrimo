@@ -118,15 +118,16 @@
         sm('secours_911', 'c-urgences', 'Secours 911', '911 emergency', { licence: ['transport_ambulancier', 'eviter_transferts'], routes: ['/urgences-proches', '/eviter'] }),
         sm('crise', 'crise', 'Mode crise', 'Crisis mode', { licence: 'mode_crise', routes: ['/crise'], roles: RESPONSABLES })] },
       { id: 'chrono', icone: 'timer', fr: 'Chrono', en: 'Chrono', sous: [
-        sm('chrono', 'chrono', 'Chrono', 'Chrono', { licence: 'chrono' }),
-        sm('alertes', 'c-alertes', 'Centre d’intervention', 'Intervention Center', { routes: ['/coordination/alertes'] })] },
+        sm('chrono', 'chrono', 'Chrono', 'Chrono', { licence: 'chrono' })] },
       { id: 'operations', icone: 'spray-can', fr: 'Opérations', en: 'Operations', sous: [
         sm('mes_taches', 'mes-taches', 'Mes tâches', 'My tasks', { roles: [...PERSONNEL, 'entretien'] }),
         sm('nettoyage', 'nettoyage', 'Entretien', 'Housekeeping', { licence: 'entretien_chsld', roles: [...PERSONNEL, 'entretien'] })] },
       { id: 'agenda', icone: 'clock', fr: 'Agenda', en: 'Visit Calendar', sous: [
         sm('agenda', 'agenda', 'Visites des proches', 'Family visits', { routes: ['/chsld/agenda'] }),
         sm('visites', 'visites', 'Visites des intervenants', 'Provider visits', { licence: 'visites_confirmees', routes: ['/visites'] })] },
+      // Centre d'intervention (3 déc. 2026) : intégré au pilotage opérationnel, hors du menu Chrono ; interventions, escalades et historique inchangés
       { id: 'pilotage', icone: 'chart-column', fr: 'Pilotage', en: 'Steering', sous: [
+        sm('alertes', 'c-alertes', 'Centre d’intervention', 'Intervention Center', { routes: ['/coordination/alertes'] }),
         sm('indicateurs', 'c-indicateurs', 'Indicateurs', 'Indicators', { licence: 'rapports' }),
         sm('donnees', 'donnees', 'Données', 'Data', { licence: 'donnees_regionales', routes: ['/donnees'] }),
         sm('sillage', 'continuite', 'Sillage', 'Trail', { licence: 'hospitalisations' })] },
@@ -238,7 +239,7 @@
     'mouvements.hopital_hebergement': ['transferts.hopital_hebergement'], 'mouvements.interhebergement': ['transferts.interhebergement'],
     'mouvements.departs': ['departs', 'departs.departs'], 'mouvements.transports_planifies': ['transferts.transports_planifies'],
     'mouvements.domicile': ['transferts.domicile'], 'mouvements.autres': ['transferts.autres'], 'mouvements.historique': ['transferts.historique'],
-    'chrono.alertes': ['alertes', 'alertes.alertes'], 'agenda.visites': ['residents.visites'],
+    'pilotage.alertes': ['alertes', 'alertes.alertes', 'chrono.alertes'], 'agenda.visites': ['residents.visites'],
   };
   const desactiveParSh = (etab, cle) => { const m = modulesDe(etab); return m[`sm:${cle}`] === false || (ALIAS_SH[cle] || []).some((a) => m[`sm:${a}`] === false); };
 

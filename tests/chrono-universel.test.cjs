@@ -57,7 +57,7 @@ test('Chrono : module principal du menu, huit sous-menus, un seul moteur (lectur
   const R = require('../src/registre-modules');
   for (const f of ['hopital', 'hebergement']) {
     // Refonte CHSLD (2 déc. 2026) : en hébergement, Chrono porte aussi le Centre d'intervention (ex-Alertes)
-    assert.deepStrictEqual(R.NAV[f].find((m) => m.id === 'chrono').sous.map((x) => x.v), f === 'hopital' ? ['chrono'] : ['chrono', 'c-alertes'], f);
+    assert.deepStrictEqual(R.NAV[f].find((m) => m.id === 'chrono').sous.map((x) => x.v), ['chrono'], f);  // 3 déc. 2026 : le Centre d'intervention rejoint Pilotage
     assert.ok(!R.NAV[f].find((m) => m.id === 'urgences').sous.some((x) => x.v === 'chrono'), `${f} : sorti d’Urgences`);
   }
   assert.match(lire('public/espaces.js'), /ArrimoRegistre/);
