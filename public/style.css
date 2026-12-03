@@ -1417,3 +1417,4 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .rg-sections { margin: 8px 0 12px; } .rg-carte { height: 380px; border-radius: 12px; overflow: hidden; margin: 10px 0 4px; }
 .mvt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 10px; }
 @media print { body:has(.rg-rapport-imprimable) .contenu > section:not(#v-chrono), body:has(.rg-rapport-imprimable) header, body:has(.rg-rapport-imprimable) nav { display: none !important; } }
+.rg-detail > td { background: var(--fond, #F5F8FA); } .rg-services { width: 100%; font-size: .92em; } .rg-services th, .rg-services td { padding: 3px 8px; text-align: left; }

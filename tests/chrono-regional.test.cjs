@@ -95,3 +95,18 @@ test('Concurrence : deux réservations simultanées de la même place, une seule
   const refs = (await pool.query("SELECT count(*)::int n FROM journal WHERE lit_id = $1 AND nouvel_etat = 'reserve' AND NOT refuse", [lit])).rows[0].n;
   assert.strictEqual(refs, 1, `réservations acceptées : ${refs}`);
 });
+
+test('Exploration : services d’un établissement du périmètre (agrégés), refus hors périmètre', async () => {
+  const r = await appel('region', 'GET', `/chrono/regional/etablissement/${ids.h2}?niveau=region&id=${ids.region}`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.ok(r.body.services.length >= 1);
+  assert.ok(!JSON.stringify(r.body).match(/P-\d{5}/));
+  for (const s of r.body.services) if (typeof s.nsa === 'object') assert.strictEqual(s.nsa.masque, true);
+  assert.strictEqual((await appel('region', 'GET', `/chrono/regional/etablissement/${ids.mb}?niveau=region&id=${ids.region}`)).status, 403);
+});
+
+test('Exploration : services d’un établissement du périmètre (agrégés), refus hors périmètre', async () => {
+  const r = await appel('region', 'GET', `/chrono/regional/etablissement/${ids.h2}?niveau=region&id=${ids.region}`);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.ok(r.body.services.length >= 1);
+  assert.ok(!JSON.stringify(r.body).match(/P-\d{5}/));
+  assert.strictEqual((await appel('region', 'GET', `/chrono/regional/etablissement/${ids.mb}?niveau=region&id=${ids.region}`)).status, 403);
+});

@@ -67,6 +67,18 @@
       if (etat.section === 'generale') carte();
       if (etat.section === 'nsa') nominatif();
       corps.querySelectorAll('[data-rg-rapport]').forEach((b) => { b.onclick = () => rapport(b.dataset.rgRapport); });
+      // Exploration : un clic sur un établissement affiche ses services (lits agrégés)
+      corps.querySelectorAll('tr[data-rg-etab]').forEach((tr) => { tr.style.cursor = 'pointer'; tr.tabIndex = 0; tr.title = R('detail_aide');
+        const ouvrir = async () => {
+          const suiv = tr.nextElementSibling; if (suiv?.classList.contains('rg-detail')) { suiv.remove(); return; }
+          const q = niveau.niveau === 'province' ? `niveau=province&code=${encodeURIComponent(niveau.code)}` : `niveau=${niveau.niveau}&id=${niveau.id ?? ''}`;
+          const d = await apiF('GET', `/chrono/regional/etablissement/${tr.dataset.rgEtab}?${q}`).catch((err) => ({ erreur: err.message }));
+          const l = document.createElement('tr'); l.className = 'rg-detail';
+          l.innerHTML = `<td colspan="${tr.children.length}">${d.erreur ? `<p class="note">${e(d.erreur)}</p>` : d.services.length ? `<table class="rg-services"><thead><tr><th>${R('c.service')}</th><th>${R('c.lits_total')}</th><th>${R('c.libres')}</th><th>${R('c.occupes')}</th><th>${R('c.reserves')}</th><th>${R('c.indisponibles')}</th><th>${R('c.nsa')}</th></tr></thead><tbody>
+            ${d.services.map((s) => `<tr><th>${e(s.nom)}</th><td>${s.total}</td><td>${s.libres}</td><td>${s.occupes}</td><td>${s.reserves}</td><td>${s.indisponibles}</td><td>${typeof s.nsa === 'object' ? e(s.nsa.libelle) : s.nsa}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${R('detail_vide')}</p>`}</td>`;
+          tr.after(l);
+        };
+        tr.onclick = ouvrir; tr.onkeydown = (ev) => { if (ev.key === 'Enter') ouvrir(); }; });
     };
     const carte = async () => {
       const z = corps.querySelector('#rg-carte'); if (!z || !window.ArrimoCarte) { if (z) z.hidden = true; return; }

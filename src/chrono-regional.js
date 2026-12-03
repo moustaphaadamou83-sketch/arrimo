@@ -230,10 +230,25 @@ async function rapport(pool, u, q = {}) {
     note: u.langue === 'en' ? 'Measured figures only (daily snapshots of connected facilities). Estimated gains are never shown as measured.' : 'Chiffres mesurés seulement (instantanés quotidiens des établissements connectés). Un gain estimé n’est jamais présenté comme mesuré.' };
 }
 
+/** Exploration d'un établissement du périmètre (province → région → établissement → service) : lits par service, agrégés, sans patient. */
+async function detailEtablissement(pool, u, etabId, q = {}) {
+  const { etabs } = await etablissementsDe(pool, u, q);
+  if (!etabs.some((e) => Number(e.id) === Number(etabId))) throw new ErreurHttp(403, 'perimetre_interdit');
+  const services = (await pool.query(`SELECT t.code, t.nom, count(*)::int total, count(*) FILTER (WHERE l.etat = 'libre')::int libres,
+      count(*) FILTER (WHERE l.etat = 'occupe')::int occupes, count(*) FILTER (WHERE l.etat = 'reserve')::int reserves,
+      count(*) FILTER (WHERE l.etat IN ('nettoyage', 'indispo'))::int indisponibles, count(*) FILTER (WHERE l.nsa_depuis IS NOT NULL)::int nsa
+    FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etablissement_id = $1 GROUP BY t.code, t.nom, t.ordre ORDER BY t.ordre, t.nom`, [etabId])).rows;
+  const siens = new Set((u.etabs || []).map(Number)); const voitTout = u.gestionnaire || u.role === 'gestionnaire';
+  // Petits effectifs NSA masqués hors de ses établissements (même règle que la vue régionale)
+  for (const s of services) if (!voitTout && !siens.has(Number(etabId)) && s.nsa > 0 && s.nsa < SEUIL_MASQUE) s.nsa = { masque: true, libelle: `< ${SEUIL_MASQUE}` };
+  return { etablissement_id: Number(etabId), services };
+}
+
 function brancher(api, pool, route) {
+  api.get('/chrono/regional/etablissement/:id', route((req) => detailEtablissement(pool, req.utilisateur, Number(req.params.id), req.query)));
   api.get('/chrono/regional/rapport', route((req) => rapport(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/perimetres', route((req) => perimetres(pool, req.utilisateur)));
   api.get('/chrono/regional', route((req) => vue(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/nsa', route((req) => nsaNominatif(pool, req.utilisateur, req.query)));
 }
-module.exports = { perimetres, vue, nsaNominatif, instantanes, rapport, brancher, CAUSES };
+module.exports = { perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };
