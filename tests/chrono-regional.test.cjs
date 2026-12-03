@@ -156,7 +156,7 @@ test('Accueil « Chrono — Intelligence territoriale » : cinq cartes du même 
 });
 
 test('Démonstration : régions, provinces et groupes fictifs activés, idempotent', async () => {
-  const { configurerChronoDemo } = require('../db/demo-chrono');
+  const { configurerChronoDemo } = require('../db/demo-chrono-territoire');
   await configurerChronoDemo(pool); await configurerChronoDemo(pool);
   const n = (await pool.query(`SELECT count(*)::int n FROM regions r WHERE EXISTS (SELECT 1 FROM etablissements e WHERE e.region_id = r.id AND e.actif) AND NOT (r.chrono_regional AND r.chrono_provincial)`)).rows[0].n;
   assert.strictEqual(n, 0);

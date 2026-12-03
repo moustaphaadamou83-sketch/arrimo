@@ -32,7 +32,7 @@ async function preparerDemoTrio(pool, { silencieux = false, fichierAcces = ACCES
   // Un exemple réservé explicite dans chaque hôpital rend visible la différence entre capacité libre et réservée.
   await pool.query(`UPDATE lits SET etat = 'reserve', etat_depuis = now() - interval '20 minutes'
     WHERE id = (SELECT min(id) FROM lits WHERE etablissement_id = (SELECT id FROM etablissements WHERE code = 'HC') AND etat = 'occupe')`);
-  await require('./demo-chrono').configurerChronoDemo(pool);   // Chrono : régions, provinces et groupes fictifs (3 déc. 2026)
+  await require('./demo-chrono-territoire').configurerChronoDemo(pool);   // Chrono : régions, provinces et groupes fictifs (3 déc. 2026)
   for (const [email, nom, code, role = 'coordonnateur', profil = null] of COMPTES) {
     const etab = (await pool.query('SELECT id FROM etablissements WHERE code = $1', [code])).rows[0];
     const utilisateur = (await pool.query(

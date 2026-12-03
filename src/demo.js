@@ -38,7 +38,7 @@ async function reinitialiser(pool) {
     await demoReseau(pool, { silencieux: true });
     // Chrono régional (3 déc. 2026) : réseau fictif de l'Ontario et périmètres actifs, comme la remise à zéro de nuit
     await require('../db/demo-ontario').reseauOntario(pool).catch((e) => console.error('Démo Ontario :', e.message));
-    await require('../db/demo-chrono').configurerChronoDemo(pool);
+    await require('../db/demo-chrono-territoire').configurerChronoDemo(pool);
     viderCacheTypes();
   });
 }
