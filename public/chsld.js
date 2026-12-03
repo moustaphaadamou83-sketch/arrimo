@@ -54,7 +54,8 @@
   }
   /* Arrimo Famille : demandes de rattachement des proches qui ont créé leur compte. Rien n'est visible au proche avant l'acceptation. */
   async function panneauRattachements(v) {
-    if (!gerer()) return;
+    // Portail des proches : module optionnel, actif seulement s'il a été choisi (même règle que le serveur, types-etablissement.js)
+    if (!gerer() || etabCtx()?.modules?.portail_proches !== true) return;
     const liste = await api('GET', `/chsld/rattachements?etablissement_id=${ctx()}`).catch(() => null);
     if (!liste) return;
     const R = (k, x) => C(`rattachement.${k}`, x);
