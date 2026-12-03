@@ -88,6 +88,16 @@ ON CONFLICT (code) DO NOTHING`);
       [hacher(process.env.DEMO_MOT_DE_PASSE)])).rows[0].id;
     await pool.query('INSERT INTO utilisateur_directions (utilisateur_id, direction_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [u, dir]);
   }
+  // Comptes de démonstration d'établissements de l'Ontario (3 déc. 2026) : un CHSLD (LTC) et un hôpital, en anglais, mot de passe commun de la démo
+  if (process.env.DEMO_MOT_DE_PASSE) {
+    for (const [email, nom, code, profil] of [['ltc.on@demo.arrimo', 'Jordan Reid · Maple Grove LTC', 'ON-L1', 'direction_coordination'], ['hospital.on@demo.arrimo', 'Avery Singh · Lakeshore General', 'ON-H1', null]]) {
+      const etab = (await pool.query('SELECT id FROM etablissements WHERE code = $1', [code])).rows[0];
+      if (!etab || (await pool.query('SELECT 1 FROM utilisateurs WHERE email = $1', [email])).rowCount) continue;
+      const u = (await pool.query(`INSERT INTO utilisateurs (email, nom, mot_de_passe_hash, role, profil, langue_interface) VALUES ($1, $2, $3, 'admin_etab', $4, 'en') RETURNING id`,
+        [email, nom, hacher(process.env.DEMO_MOT_DE_PASSE), profil])).rows[0].id;
+      await pool.query('INSERT INTO utilisateur_etablissements (utilisateur_id, etablissement_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [u, etab.id]);
+    }
+  }
   if (!silencieux) console.log(`Réseau Ontario de démonstration : ${crees} établissement(s) créé(s).`);
   return { crees };
 }
