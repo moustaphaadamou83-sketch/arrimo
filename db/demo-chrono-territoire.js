@@ -16,6 +16,8 @@ async function configurerChronoDemo(pool) {
   if (env.estProduction()) throw new Error('Configuration de démonstration interdite en production');
   await pool.query(`UPDATE regions r SET chrono_regional = true, chrono_provincial = true
     WHERE EXISTS (SELECT 1 FROM etablissements e WHERE e.region_id = r.id AND e.actif) AND (NOT r.chrono_regional OR NOT r.chrono_provincial)`);
+  // Module Chrono sur les établissements de démonstration où il n'a pas été réglé (un refus explicite posé dans SH est respecté)
+  await pool.query(`UPDATE etablissements SET modules = COALESCE(modules, '{}'::jsonb) || '{"chrono": true}' WHERE actif AND NOT (COALESCE(modules, '{}'::jsonb) ? 'chrono')`);
   for (const g of GROUPES) {
     const region = (await pool.query(`SELECT e.region_id FROM etablissements e WHERE e.code = ANY($1) AND e.region_id IS NOT NULL LIMIT 1`, [g.membres])).rows[0]?.region_id || null;
     const id = (await pool.query(`INSERT INTO groupes_ressources (code, nom, region_id) VALUES ($1, $2, $3)
