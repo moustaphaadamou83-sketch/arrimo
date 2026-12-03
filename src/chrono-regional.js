@@ -114,12 +114,14 @@ async function etablissementsDe(pool, u, q) {
  * à chaque appel AVANT le cache ; la date de calcul (« maintenant ») reste affichée.
  */
 const CACHES = new WeakMap();
+let generation = 0;   // incrémentée à chaque écriture opérationnelle (src/flux.js) : un calcul antérieur n'est plus servi
+function invalider() { generation += 1; }
 async function vue(pool, u, q = {}) {
   const ttl = Number(process.env.CHRONO_REGIONAL_CACHE_S ?? 20) * 1000;
   const { etabs } = await etablissementsDe(pool, u, q);   // refus 403 avant toute lecture du cache
   if (!ttl || q.sansCache) return calculerVue(pool, u, q);
   const ids = new Set(etabs.map((e) => e.id)); const voitTout = !!(u.gestionnaire || u.role === 'gestionnaire');
-  const cle = JSON.stringify([q.niveau, q.id ?? null, q.code ?? null, u.langue === 'en' ? 'en' : 'fr', voitTout, voitTout ? [] : (u.etabs || []).map(Number).filter((i) => ids.has(i)).sort((x, y) => x - y)]);
+  const cle = JSON.stringify([generation, q.niveau, q.id ?? null, q.code ?? null, u.langue === 'en' ? 'en' : 'fr', voitTout, voitTout ? [] : (u.etabs || []).map(Number).filter((i) => ids.has(i)).sort((x, y) => x - y)]);
   if (!CACHES.has(pool)) CACHES.set(pool, new Map());
   const c = CACHES.get(pool); const now = Date.now();
   for (const [k, x] of c) if (now - x.t > ttl) c.delete(k);
@@ -436,4 +438,4 @@ function brancher(api, pool, route) {
   api.get('/chrono/regional', route((req) => vue(pool, req.utilisateur, req.query)));
   api.get('/chrono/regional/nsa', route((req) => nsaNominatif(pool, req.utilisateur, req.query)));
 }
-module.exports = { rechercherCapacite, accueil, partenairesDe, perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };
+module.exports = { invalider, rechercherCapacite, accueil, partenairesDe, perimetres, vue, nsaNominatif, instantanes, rapport, detailEtablissement, brancher, CAUSES };

@@ -19,6 +19,8 @@ const mesures = { emis: 0, delais_regroupement_ms: [] };
 
 /** Signale un changement (regroupé sur 300 ms pour ne pas multiplier les relectures). */
 function signaler() {
+  // Chrono : toute écriture opérationnelle rend périmé le calcul partagé des périmètres (relu au prochain affichage, jamais un chiffre d'avant l'action)
+  try { require('./chrono-regional').invalider(); } catch { /* module absent dans un outil isolé */ }
   if (attente) return;
   premierDemande = Date.now();
   attente = setTimeout(() => {
