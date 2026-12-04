@@ -46,7 +46,7 @@ async function sections(pool, u, e, v, en) {
   if (ligne.lits) ajouter('capacites', T('Capacités', 'Capacity'), hop ? 'lits' : 'c-chambres', [
     (hop ? T(`${pl(l.libres, 'lit libre', 'lits libres')} sur ${l.total}`, `${pl(l.libres, 'free bed', 'free beds')} out of ${l.total}`) : T(`${pl(l.libres, 'place libre', 'places libres')} sur ${l.total}`, `${pl(l.libres, 'free place', 'free places')} out of ${l.total}`))
       + T(`, ${pl(l.reservees, 'réservée', 'réservées')}, ${l.preparation} en préparation, ${pl(l.indisponibles, 'indisponible', 'indisponibles')}.`, `, ${l.reservees} reserved, ${l.preparation} being prepared, ${l.indisponibles} unavailable.`),
-    l.libres && !l.confirmees ? T('Ces disponibilités ne sont pas confirmées depuis 24 heures : à vérifier.', 'These availabilities are not confirmed within 24 hours: to check.') : ''], { libres: l.libres, reservees: l.reservees, preparation: l.preparation }, l.libres > 0 && !l.confirmees);
+    l.libres && !l.confirmees ? T('Ces disponibilités ne sont pas confirmées (ou leur confirmation a expiré) : à vérifier.', 'These availabilities are not confirmed (or the confirmation expired): to check.') : ''], { libres: l.libres, reservees: l.reservees, preparation: l.preparation }, l.libres > 0 && !l.confirmees);
   // Urgences (hôpital)
   if (hop && ligne.urgences) { const u2 = ligne.urgences;
     ajouter('urgences', T('Urgences', 'Emergency'), 'urgence', [T(`${pl(u2.occupees, 'civière occupée', 'civières occupées')} sur ${u2.civieres}, taux ${u2.taux} %.`, `${pl(u2.occupees, 'occupied stretcher', 'occupied stretchers')} out of ${u2.civieres}, ${u2.taux}% occupancy.`),

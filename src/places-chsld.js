@@ -25,7 +25,7 @@ async function synthese(pool, u, etabId) {
     WHERE r.etablissement_id = $1 AND r.depart_prevu IS NOT NULL AND r.statut NOT IN ('sorti', 'transfere')`, [etabId])).rows
     .filter((r) => r.depart_prevu?.le).sort((a, b) => String(a.depart_prevu.le).localeCompare(String(b.depart_prevu.le)));
   const reseau = (await pool.query(`SELECT count(*) FILTER (WHERE l.etat = 'libre')::int AS libres,
-      count(*) FILTER (WHERE l.etat = 'libre' AND l.disponibilite_confirmee_le >= now() - interval '24 hours')::int AS confirmees, count(DISTINCT x.id)::int AS etablissements
+      count(*) FILTER (WHERE l.etat = 'libre' AND ${require('./confirmation-validite').confirmeeSql('l')})::int AS confirmees, count(DISTINCT x.id)::int AS etablissements
     FROM etablissements x JOIN lits l ON l.etablissement_id = x.id AND l.actif
     WHERE x.type_etablissement = 'chsld' AND x.actif AND x.module_actif AND x.id <> $1 AND x.partage <> 'aucun'`, [etabId])).rows[0];
   // Liste d'attente : ordre officiel (date de la demande) ; compatibilité = type de place demandé disponible ici (sinon toute place)
@@ -35,13 +35,14 @@ async function synthese(pool, u, etabId) {
     WHERE dh.etablissement_id = $1 AND dh.statut = ANY($2) ORDER BY dh.cree_le`, [etabId, EN_ATTENTE])).rows;
   const BLOCAGE = { documents_manquants: T('Documents manquants', 'Missing documents'), recue: T('Dossier à vérifier', 'File to review'), en_verification: T('Vérification en cours', 'Review in progress') };
   const maintenant = Date.now();
+  const validite = await require('./confirmation-validite').validiteMin(pool, etabId);   // même durée que la carte du lit
   const liste = demandes.map((d, i) => ({ rang: i + 1, id: d.id, numero: d.numero, statut: d.statut, nom: d.prenom ? `${d.prenom} ${d.nom}` : null, reference: d.reference_externe,
     origine: d.origine, type_place: d.type_place, cree_le: d.cree_le, attente_jours: Math.floor((maintenant - new Date(d.cree_le).getTime()) / 86400000),
     blocage: BLOCAGE[d.statut] || null, responsable: d.responsable || null,
     places_compatibles: libres.filter((l) => !d.type_id || l.type_id === d.type_id).length }));
   return {
     maintenant: new Date(maintenant).toISOString(),
-    internes: { total: lits.length, libres: libres.length, confirmees: libres.filter((l) => l.disponibilite_confirmee_le && maintenant - new Date(l.disponibilite_confirmee_le).getTime() <= 86400000).length,
+    internes: { total: lits.length, libres: libres.length, confirmees: libres.filter((l) => l.disponibilite_confirmee_le && maintenant - new Date(l.disponibilite_confirmee_le).getTime() <= validite * 60000).length,
       reservees: lits.filter((l) => l.etat === 'reserve').length, preparation: lits.filter(prep).length, indisponibles: lits.filter((l) => l.etat === 'indispo').length,
       occupees: lits.filter((l) => l.etat === 'occupe').length, conservees: lits.filter((l) => l.conservee).length,
       susceptibles: prevus.filter((r) => ['probable', 'confirme'].includes(r.depart_prevu.confirmation)).length },

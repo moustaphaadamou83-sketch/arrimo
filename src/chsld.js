@@ -1071,7 +1071,7 @@ async function reseau(pool, u, etabId) {
   const e = await etabChsld(pool, u, etabId, { module: 'reseau_chsld' });
   const prov = await require('./province').provinceDe(pool, e.id);
   const rows = (await pool.query(`SELECT x.id, x.nom, x.ville, x.partage, CASE WHEN $2 = 'en' THEN COALESCE(t.nom_en, t.nom) ELSE t.nom END AS unite, count(*) FILTER (WHERE l.etat = 'libre')::int AS libres,
-      count(*) FILTER (WHERE l.etat = 'libre' AND l.disponibilite_confirmee_le >= now() - interval '24 hours')::int AS confirmees, max(l.disponibilite_confirmee_le) AS confirme_le
+      count(*) FILTER (WHERE l.etat = 'libre' AND ${require('./confirmation-validite').confirmeeSql('l')})::int AS confirmees, max(l.disponibilite_confirmee_le) AS confirme_le
     FROM etablissements x JOIN lits l ON l.etablissement_id = x.id JOIN types_unite t ON t.id = l.type_id
     WHERE x.type_etablissement = 'chsld' AND x.actif AND x.module_actif AND x.id <> $1 AND x.partage <> 'aucun' AND ${require('./province').filtreSql('x', 3)} GROUP BY x.id, t.id ORDER BY x.nom, t.ordre`, [e.id, u.langue === 'en' ? 'en' : 'fr', prov])).rows;
   const hopitaux = (await pool.query(`SELECT id, nom, ville FROM etablissements WHERE type_etablissement = 'hopital' AND actif AND ${require('./province').filtreSql('etablissements', 1)} ORDER BY nom`, [prov])).rows;

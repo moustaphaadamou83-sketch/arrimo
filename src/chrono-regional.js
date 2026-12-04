@@ -140,7 +140,7 @@ async function calculerVue(pool, u, q = {}) {
   const parId = (rows) => new Map(rows.map((r) => [r.etablissement_id, r]));
   const [lits, civ, nsa, dh, trs, pre, alertes, activite] = await Promise.all([
     pool.query(`SELECT etablissement_id, count(*)::int total, count(*) FILTER (WHERE etat = 'libre')::int libres,
-        count(*) FILTER (WHERE etat = 'libre' AND disponibilite_confirmee_le >= now() - interval '24 hours')::int confirmees,
+        count(*) FILTER (WHERE etat = 'libre' AND ${require('./confirmation-validite').confirmeeSql('lits')})::int confirmees,
         count(*) FILTER (WHERE etat = 'reserve')::int reservees, count(*) FILTER (WHERE etat = 'nettoyage')::int preparation,
         count(*) FILTER (WHERE etat = 'indispo')::int indisponibles, count(*) FILTER (WHERE etat = 'occupe')::int occupes, max(disponibilite_confirmee_le) AS confirme_le
       FROM lits WHERE actif AND etablissement_id = ANY($1) GROUP BY 1`, [ids]),
@@ -373,7 +373,7 @@ async function rechercherCapacite(pool, u, q = {}) {
   const types = (await pool.query(`SELECT DISTINCT t.code, t.nom, t.nom_en, t.ordre FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etablissement_id = ANY($1) ORDER BY t.ordre`, [ids])).rows;
   const type = String(q.type || '');
   if (!type) return { types, resultats: [] };
-  const rows = (await pool.query(`SELECT l.etablissement_id, count(*)::int libres, count(*) FILTER (WHERE l.disponibilite_confirmee_le >= now() - interval '24 hours')::int confirmees,
+  const rows = (await pool.query(`SELECT l.etablissement_id, count(*)::int libres, count(*) FILTER (WHERE ${require('./confirmation-validite').confirmeeSql('l')})::int confirmees,
       min(l.etat_depuis) AS libre_depuis, max(l.disponibilite_confirmee_le) AS confirme_le
     FROM lits l JOIN types_unite t ON t.id = l.type_id WHERE l.actif AND l.etat = 'libre' AND t.code = $2 AND l.etablissement_id = ANY($1) GROUP BY 1`, [ids, type])).rows;
   const bientot = (await pool.query(`SELECT l.etablissement_id, min(l.sortie_prevue) AS prochaine FROM lits l JOIN types_unite t ON t.id = l.type_id
@@ -383,7 +383,7 @@ async function rechercherCapacite(pool, u, q = {}) {
     const e = parEtab.get(id); const r = rows.find((x) => x.etablissement_id === id) || {}; const b = bientot.find((x) => x.etablissement_id === id);
     const km = ref && ref.id !== id ? distanceKm(ref, e) : null;
     return { id, nom: e.nom, type: e.type_etablissement, ville: e.ville, libres: r.libres || 0, confirmees: r.confirmees || 0, garantie: false,
-      fraicheur: r.confirme_le ? (Date.now() - new Date(r.confirme_le).getTime() <= 86400000 ? 'confirmee_24h' : 'ancienne') : 'non_confirmee',
+      fraicheur: r.confirmees > 0 ? 'confirmee_24h' : r.confirme_le ? 'ancienne' : 'non_confirmee',   // clé historique : « confirmation encore valide » (durée de l'établissement)
       libre_depuis: r.libre_depuis || null, prochaine_liberation: b?.prochaine || null, distance_km: km, minutes_estimees: km == null ? null : Math.round((km / 70) * 60 + 5),
       validation: 'demande_a_transmettre' };
   }).sort((a, b) => (b.libres > 0) - (a.libres > 0) || (a.distance_km ?? 9999) - (b.distance_km ?? 9999));

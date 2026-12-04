@@ -62,3 +62,13 @@ test('Disponibilité par chambre : lits libres, chambres entièrement ou partiel
   s.document.documentElement.lang = 'en';
   assert.match(s.window.ArrimoDispoChambres.html(lits), /fully free rooms/);
 });
+
+test('Confirmation : une seule règle (durée réglée par établissement) dans tous les compteurs, plus aucune fenêtre fixe de 24 h', () => {
+  const { confirmeeSql } = require('../src/confirmation-validite');
+  assert.match(confirmeeSql('l'), /confirmation_lit_validite_min/);
+  for (const f of ['chrono-regional', 'places-chsld', 'destinations', 'chsld', 'og-territoire']) {
+    const src = fs.readFileSync(path.join(__dirname, `../src/${f}.js`), 'utf8');
+    assert.doesNotMatch(src, /disponibilite_confirmee_le >= now\(\) - interval '24 hours'/, f);
+    assert.doesNotMatch(src, /disponibilite_confirmee_le\)\.getTime\(\) <= 86400000/, f);
+  }
+});

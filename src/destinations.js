@@ -9,7 +9,7 @@
 const { ErreurHttp } = require('./db');
 const { exigerEtablissement } = require('./auth');
 
-const VALIDITE_H = 24;
+const VALIDITE_DEFAUT_MIN = 60;   // la durée réglée de chaque établissement prime (src/confirmation-validite.js)
 function distanceKm(a, b) {
   if ([a.latitude, a.longitude, b.latitude, b.longitude].some((x) => x == null)) return null;
   const r = (x) => (x * Math.PI) / 180;
@@ -31,20 +31,20 @@ async function rechercher(pool, u, etabId, q = {}) {
     const liaison = new Set((await require('./chsld').listeHopitauxLiaison(pool, u, etabId)).map((h) => h.id));
     rows = (await pool.query(`SELECT e.id, e.nom, e.ville, e.latitude, e.longitude, e.urgence_statut_declare AS urgence, e.urgence_statut_le,
         count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif)::int AS libres,
-        count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif AND l.disponibilite_confirmee_le >= now() - make_interval(hours => $2))::int AS confirmees,
+        count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif AND ${require('./confirmation-validite').confirmeeSql('l', '$2::int')})::int AS confirmees,
         count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif AND ($3::int IS NULL OR l.type_id = $3))::int AS libres_service,
         max(l.disponibilite_confirmee_le) AS confirme_le,
         COALESCE(json_agg(DISTINCT jsonb_build_object('id', t.id, 'nom', CASE WHEN $4 = 'en' THEN COALESCE(t.nom_en, t.nom) ELSE t.nom END)) FILTER (WHERE t.id IS NOT NULL AND l.actif), '[]') AS services
       FROM etablissements e LEFT JOIN lits l ON l.etablissement_id = e.id LEFT JOIN types_unite t ON t.id = l.type_id
-      WHERE e.id = ANY($1::int[]) GROUP BY e.id`, [[...liaison], VALIDITE_H, serviceId, L])).rows;
+      WHERE e.id = ANY($1::int[]) GROUP BY e.id`, [[...liaison], VALIDITE_DEFAUT_MIN, serviceId, L])).rows;
   } else {
     rows = (await pool.query(`SELECT e.id, e.nom, e.ville, e.latitude, e.longitude, NULL AS urgence, NULL AS urgence_statut_le,
         count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif)::int AS libres,
-        count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif AND l.disponibilite_confirmee_le >= now() - make_interval(hours => $2))::int AS confirmees,
+        count(l.*) FILTER (WHERE l.etat = 'libre' AND l.actif AND ${require('./confirmation-validite').confirmeeSql('l', '$2::int')})::int AS confirmees,
         count(l.*) FILTER (WHERE l.etat = 'reserve' AND l.actif)::int AS reservees,
         max(l.disponibilite_confirmee_le) AS confirme_le, '[]'::json AS services
       FROM etablissements e JOIN lits l ON l.etablissement_id = e.id   -- même périmètre que le réseau CHSLD (src/chsld.js reseau) : CHSLD actifs avec des places
-      WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif AND e.id <> $1 AND e.partage <> 'aucun' AND ${require('./province').filtreSql('e', 3)} GROUP BY e.id`, [etabId, VALIDITE_H, await require('./province').provinceDe(pool, etabId)])).rows;
+      WHERE e.type_etablissement = 'chsld' AND e.actif AND e.module_actif AND e.id <> $1 AND e.partage <> 'aucun' AND ${require('./province').filtreSql('e', 3)} GROUP BY e.id`, [etabId, VALIDITE_DEFAUT_MIN, await require('./province').provinceDe(pool, etabId)])).rows;
   }
   const liste = rows.map((x) => {
     const km = distanceKm(ici, x);
@@ -59,7 +59,7 @@ async function rechercher(pool, u, etabId, q = {}) {
   const T = (fr, en) => (L === 'en' ? en : fr);
   return { type, maintenant: new Date().toISOString(), destinations: liste,
     recommandation: reco ? { id: reco.id, raison: reco.capacite === 'confirmee'
-      ? T(`La plus proche (${reco.distance_km} km) avec des places confirmées ces ${VALIDITE_H} dernières heures.`, `Nearest (${reco.distance_km} km) with beds confirmed in the last ${VALIDITE_H} hours.`)
+      ? T(`La plus proche (${reco.distance_km} km) avec des places confirmées (confirmation encore valide).`, `Nearest (${reco.distance_km} km) with confirmed beds (confirmation still valid).`)
       : T(`La plus proche (${reco.distance_km ?? '—'} km) ; capacité non confirmée : à vérifier avec l’établissement.`, `Nearest (${reco.distance_km ?? '—'} km); capacity not confirmed: check with the facility.`) } : null,
     avertissement: T('Une capacité déclarée n’est jamais une garantie d’admission. En cas d’urgence vitale, appelez le 911 sans attendre Arrimo.',
       'A declared capacity is never a guarantee of admission. In a life-threatening emergency, call 911 without waiting for Arrimo.') };
