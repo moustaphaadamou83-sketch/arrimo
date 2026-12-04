@@ -59,3 +59,27 @@ les sites en ligne ; aucun secret affiché.
 | S14 En-têtes en double | **Réglé** (configuration Nginx de la démo, copie avant modification). |
 | S8 Copies de configuration | **Reste à faire par Moustafa** : la suppression a été bloquée par la protection de la session (commande dans le compte rendu). |
 | Divers | Comptes de démo de l'Ontario (`ltc.on`, `hospital.on`) ; plus d'appel refusé aux demandes de rattachement quand le portail des proches est désactivé. |
+
+## 6. Phase 3 (4 décembre 2026) : code ajouté depuis le 3 décembre
+
+Périmètre : OG Voix (bulletins module par module, supervision, réglages), navigation d'OG par commande, outil territoire du copilote,
+Chrono régional (accueil à 5 cartes, capacités, annuaire), disponibilité par chambre, confirmation visible, traduction des textes
+enregistrés (`src/textes-en.js`), règle unique de validité des confirmations. Même méthode : copie de la démo, instance locale.
+
+| Domaine | Résultat |
+|---|---|
+| Accès sans session | 584 routes : toujours 3 publiques (200), 534 refusées (401), routes SH sans clé 503, formulaires publics 400. |
+| Droits par rôle | 15 comptes × routes de lecture. Nouveaux accès : `/og/voix/bulletin` (tous, limité à l'établissement) et `/chrono/regional/accueil` (cartes agrégées, aucune donnée nominative vérifiée). L'entretien n'atteint aucune route Chrono régional (403 sur les 5). |
+| Isolation | Bulletin OG Voix d'un autre établissement : 403 dans les 5 cas testés (CHSLD → CHSLD, CHSLD → hôpital, hôpital → hôpital, entretien, équipe de soins). Périmètre élargi (région, province, groupe, réseau) : 403 pour l'équipe de soins ; l'entretien reste sur son établissement. Détail d'un établissement, NSA nominatif et capacités hors périmètre : 403. |
+| Données | Bulletin de l'entretien : aucune identité ni référence de résident. Copilote (outil territoire) : périmètres non activés refusés ; l'entretien garde ses seules réponses (chambres, messages). |
+| Réglages personnels | `PUT /moi/og-supervision` : valeurs bornées (fréquence 1–240, volume 0–1, vitesse 0,6–1,6), périmètre filtré par motif strict, heures validées ; `PUT /moi/og-voix` invalide : 400. |
+| XSS stockée | 48 colonnes + numéros de chambre, codes de lit, zones de poste chargés ; 7 comptes, 137 écrans, plus les éléments ouverts par un clic (liste des chambres, confirmation, panneau et bulletin OG Voix, navigation par commande) : aucune exécution, charges présentes à l'écran sous forme de texte. Le champ `fonction` des postes refuse les caractères de balisage (contrainte de la base). |
+| Traduction des textes enregistrés | Copie seulement (le cache français n'est jamais modifié, prouvé par test) ; jamais sur `/admin` et `/structure` (formulaires pré-remplis) ; textes saisis par les personnes inchangés. |
+| Dépendances, secrets, en-têtes | `npm audit` : 0 vulnérabilité ; aucun secret dans les commits ; aucun `.env` ni `.local` suivi ; en-têtes complets et uniques sur les 4 sites, HTTP → HTTPS. |
+| Corrections du 3 décembre | Toujours en place (compte `arrimo-demo`, clés de chiffrement des 3 environnements, SSH, pare-feu, fail2ban, paquets à jour). |
+
+Aucun défaut nouveau. Restent ouverts (décision ou action de Moustafa) : S1 clé Backblaze ; S3 chiffrement des sauvegardes
+(choisir qui garde la clé privée hors du serveur) ; S5 alertes (courriel professionnel) ; S8 copies de configuration
+(55 fichiers et 23 dossiers, commande dans le compte rendu) ; S11 redémarrage du serveur (toujours demandé par le système) ;
+S12 blocage par adresse ; S13 jeton dans `localStorage` ; test d'intrusion indépendant, Loi 25 et hébergement au Canada avant toute
+donnée réelle.
