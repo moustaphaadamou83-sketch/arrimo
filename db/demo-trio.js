@@ -53,6 +53,7 @@ async function preparerDemoTrio(pool, { silencieux = false, fichierAcces = ACCES
     WHERE etablissement_id = (SELECT id FROM etablissements WHERE code = 'HC') AND etat = 'libre'`);
   // Noms fictifs et postes de travail (qui fait quoi), 30 nov. 2026
   await require('./demo-postes').appliquerPostes(pool);
+  await require('./demo-hopital-a').preparerHopitalA(pool, { journal: () => {} });   // patients NSA et urgence fictifs de l'Hôpital A (4 déc. 2026)
   const contenu = [
     'ARRIMO — ACCÈS PRIVÉ DE DÉMONSTRATION A/B/C',
     'Comptes fictifs, uniquement pour la base de démonstration isolée.',
