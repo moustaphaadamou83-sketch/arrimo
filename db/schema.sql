@@ -1154,7 +1154,7 @@ CREATE TABLE IF NOT EXISTS proches_notifications_attente (
 -- Coordination Famille (cahier du 8 nov. 2026) : demandes en tâches, confirmations, créneaux de visite, journal de vie, réglages
 ALTER TABLE etablissements ADD COLUMN IF NOT EXISTS famille_config jsonb NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE taches_etab DROP CONSTRAINT IF EXISTS taches_etab_type_check;
-ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'demande_famille'));
+ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'demande_famille', 'suivi', 'intervention'));
 CREATE TABLE IF NOT EXISTS demandes_famille (
   id serial PRIMARY KEY, etablissement_id int NOT NULL REFERENCES etablissements(id), resident_id int NOT NULL REFERENCES residents(id), contact_id int NOT NULL REFERENCES resident_contacts(id),
   categorie text NOT NULL CHECK (categorie IN ('vetements', 'lunettes', 'effets_personnels', 'objet_oublie', 'rencontre', 'administratif', 'autre')), texte text NOT NULL,
@@ -2488,7 +2488,7 @@ CREATE TABLE IF NOT EXISTS parametres_modules (
 );
 -- OG Voix (4 déc. 2026) : règles de l'établissement ; contrainte élargie sur les bases existantes
 ALTER TABLE parametres_modules DROP CONSTRAINT IF EXISTS parametres_modules_module_check;
-ALTER TABLE parametres_modules ADD CONSTRAINT parametres_modules_module_check CHECK (module IN ('taches', 'nettoyage', 'og_voix'));
+ALTER TABLE parametres_modules ADD CONSTRAINT parametres_modules_module_check CHECK (module IN ('taches', 'nettoyage', 'og_voix', 'continuite'));
 -- Arrimo Connect : conversations de groupe autorisées (membres du même établissement) ; lisibles par les participants seulement
 CREATE TABLE IF NOT EXISTS connect_participants (
   fil_id         int NOT NULL REFERENCES connect_messages(id),
@@ -3125,7 +3125,7 @@ CREATE TABLE IF NOT EXISTS incident_actions (
 
 -- Tâches transversales : origine, dépendance, récurrence (colonnes facultatives ; l'ancien moteur reste le même)
 ALTER TABLE taches_etab DROP CONSTRAINT IF EXISTS taches_etab_type_check;
-ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'suivi', 'intervention'));
+ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'demande_famille', 'suivi', 'intervention'));
 ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS origine_type text CHECK (origine_type IS NULL OR origine_type IN ('resident', 'admission', 'transfert', 'parcours', 'retour', 'intervention', 'incident', 'transport', 'chambre', 'demande_externe'));
 ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS origine_id int;
 ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS depend_de int REFERENCES taches_etab(id);

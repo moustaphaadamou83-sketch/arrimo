@@ -8,7 +8,7 @@ ALTER TABLE parametres_modules DROP CONSTRAINT IF EXISTS parametres_modules_modu
 ALTER TABLE parametres_modules ADD CONSTRAINT parametres_modules_module_check CHECK (module IN ('taches', 'nettoyage', 'og_voix'));
 UPDATE taches_etab SET type = 'administratif' WHERE type IN ('suivi', 'intervention');
 ALTER TABLE taches_etab DROP CONSTRAINT IF EXISTS taches_etab_type_check;
-ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance'));
+ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'demande_famille'));
 ALTER TABLE taches_etab DROP COLUMN IF EXISTS origine_type, DROP COLUMN IF EXISTS origine_id, DROP COLUMN IF EXISTS depend_de, DROP COLUMN IF EXISTS recurrence, DROP COLUMN IF EXISTS escalade_le;
 ALTER TABLE residents DROP COLUMN IF EXISTS presence, DROP COLUMN IF EXISTS presence_niveau, DROP COLUMN IF EXISTS presence_source, DROP COLUMN IF EXISTS presence_maj_le,
   DROP COLUMN IF EXISTS presence_maj_par, DROP COLUMN IF EXISTS identite_empreinte;

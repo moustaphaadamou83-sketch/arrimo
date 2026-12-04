@@ -94,7 +94,7 @@ function traduireTexte(s) {
   return ven.traduireTexte(s);
 }
 // Clés traduites dans les réponses de l'API (jamais les codes, noms propres ni textes libres d'autres clés)
-const CLES = new Set(['detail', 'details_texte', 'fonction', 'zone', 'etage', 'type_chambre', 'motif_admin', 'type', 'type_unite', 'unite', 'service', 'protocole_titre', 'question', 'titre_protocole']);
+const CLES = new Set(['actions', 'avertissement', 'avertissements', 'consigne', 'rappel_registre', 'note', 'rappel', 'detail', 'details_texte', 'fonction', 'zone', 'etage', 'type_chambre', 'motif_admin', 'type', 'type_unite', 'unite', 'service', 'protocole_titre', 'question', 'titre_protocole']);
 const TYPES = new Map(Object.values(TYPES_LOCAUX).filter((t) => t.court !== t.court_en).map((t) => [t.court, t.court_en]));
 /** Copie traduite (l'objet reçu n'est jamais modifié : il peut venir d'un cache partagé avec le français). */
 function traduireReponse(obj, langue) {

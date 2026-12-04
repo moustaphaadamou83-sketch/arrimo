@@ -775,7 +775,7 @@ async function rafraichir() {
       'flux-autres': () => window.ArrimoFluxVue.afficher($('#v-flux-autres'), { ...optsFlux(), preset: { masquees: CATS_SAUF('autre') } }),
       'flux-historique': () => window.ArrimoFluxVue.afficher($('#v-flux-historique'), { ...optsFlux(), preset: { jour: 'historique' } }),
       'urgence-statuts': () => window.ArrimoSecours?.vues?.['urgence-statuts']?.(), 'mes-taches': () => window.ArrimoMesTaches.afficher($('#v-mes-taches'), optsFlux()), mouvements: () => window.ArrimoMouvements.afficher($('#v-mouvements'), optsFlux()), agenda: () => window.ArrimoAgenda.afficher($('#v-agenda'), optsFlux()), proches: () => window.ArrimoProches.afficher($('#v-proches'), optsFlux()), 'entretien-accueil': () => window.ArrimoEntretien.accueil($('#v-entretien-accueil'), { ...optsFlux(), brancher: brancherNettoyage }), donnees: () => window.ArrimoDonnees.afficher($('#v-donnees'), { api, langue, etablissement_id: etat.ctx }), dsn: vueDsn, ...(window.ArrimoVisitesEviter?.vues || {}), ...(window.ArrimoCongesAlertes?.vues || {}), crise: () => window.ArrimoCrise.afficher($('#v-crise'), { api, langue, etablissement_id: etat.ctx }),
-    })[etat.vue]()]);
+    })[etat.vue]?.()]);
     poserMenuParametres();
     majInfosLieu();
     if (!$('#panneau-aide').hidden) afficherAide();

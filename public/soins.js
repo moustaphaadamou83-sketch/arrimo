@@ -41,7 +41,7 @@
       n_titre: 'Arrimo Network · {etab}', n_intro: 'Annuaire de vos réseaux et messagerie sécurisée avec les partenaires sous convention. Sans convention active, rien n’est échangé.',
       n_autonome: 'Votre établissement fonctionne seul (aucun réseau). Les adhésions et conventions se configurent dans Arrimo SH.', n_reseaux: 'Réseaux', n_annuaire: 'Annuaire', n_conv: 'convention : {s}', n_sans: 'sans convention',
       n_messages: 'Messages', n_ecrire: 'Écrire', n_dest: 'Destinataire', n_sujet: 'Sujet', n_corps: 'Message (référence seulement, aucune donnée clinique)', n_num: 'N° de dossier lié (facultatif, ex. PH-00012)', n_envoyer: 'Envoyer', n_lu: 'Marquer lu', n_recu: 'Reçu', n_envoye: 'Envoyé',
-      ok: 'Enregistré.', annuler: 'Annuler', fermer: 'Fermer', ouvrir_f: 'Ouvrir', imprimer: 'Imprimer', depuis: 'depuis {d}', urg911: 'Urgence vitale : 911 immédiatement. Arrimo ne remplace jamais l’appel.',
+      h_chambre: 'Chambre', ok: 'Enregistré.', annuler: 'Annuler', fermer: 'Fermer', ouvrir_f: 'Ouvrir', imprimer: 'Imprimer', depuis: 'depuis {d}', urg911: 'Urgence vitale : 911 immédiatement. Arrimo ne remplace jamais l’appel.',
     },
     en: {
       j_titre: 'My day · {etab}', j_intro: 'What you have to do today, for your role. An absence never frees the room.',
@@ -80,7 +80,7 @@
       n_titre: 'Arrimo Network · {etab}', n_intro: 'Directory of your networks and secure messaging with partners under agreement. Without an active agreement, nothing is exchanged.',
       n_autonome: 'Your facility works on its own (no network). Memberships and agreements are configured in Arrimo SH.', n_reseaux: 'Networks', n_annuaire: 'Directory', n_conv: 'agreement: {s}', n_sans: 'no agreement',
       n_messages: 'Messages', n_ecrire: 'Write', n_dest: 'Recipient', n_sujet: 'Subject', n_corps: 'Message (reference only, no clinical data)', n_num: 'Linked file no. (optional, e.g. PH-00012)', n_envoyer: 'Send', n_lu: 'Mark read', n_recu: 'Received', n_envoye: 'Sent',
-      ok: 'Saved.', annuler: 'Cancel', fermer: 'Close', ouvrir_f: 'Open', imprimer: 'Print', depuis: 'for {d}', urg911: 'Life-threatening emergency: call 911 now. Arrimo never replaces the call.',
+      h_chambre: 'Room', ok: 'Saved.', annuler: 'Cancel', fermer: 'Close', ouvrir_f: 'Open', imprimer: 'Print', depuis: 'for {d}', urg911: 'Life-threatening emergency: call 911 now. Arrimo never replaces the call.',
     },
   };
   const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -132,8 +132,8 @@
       const q = document.getElementById('s-res-q').value.trim();
       try {
         const x = await api('GET', `/continuite/residents?etablissement_id=${ctx()}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
-        document.getElementById('s-res').innerHTML = `<p class="note">${e(x.rappel)}</p><div class="tableau"><table><thead><tr><th>${e(T('p_resident'))}</th><th>Chambre</th><th>Présence</th><th>${e(T('p_etape'))}</th><th>Interventions</th><th>Tâches</th><th>Incidents</th></tr></thead><tbody>
-          ${x.residents.map((r) => `<tr><td>${e(r.nom ? `${r.prenom} ${r.nom}` : r.reference)}<div class="note">${e(r.reference)}</div></td><td>${e(r.chambre || '—')}</td><td>${pres(r)}<div class="note">${e(r.source || '')} ${h(r.maj_le)}</div></td>
+        document.getElementById('s-res').innerHTML = `<p class="note">${e(x.rappel)}</p><div class="tableau"><table><thead><tr><th>${e(T('p_resident'))}</th><th>${e(T('h_chambre'))}</th><th>${e(T('h_presence'))}</th><th>${e(T('p_etape'))}</th><th>${e(T('h_inter'))}</th><th>${e(T('h_taches'))}</th><th>${e(T('h_incidents'))}</th></tr></thead><tbody>
+          ${x.residents.map((r) => `<tr><td>${e(r.nom ? `${r.prenom} ${r.nom}` : r.reference)}<div class="note">${e(r.reference)}</div></td><td>${e(r.chambre || '—')}</td><td>${pres(r)}<div class="note">${e(r.source === 'statut du dossier' ? T('statut_dossier') : TX[L()].sources[r.source] || r.source || '')} ${h(r.maj_le)}</div></td>
             <td>${r.parcours ? `<button type="button" class="lien-ligne" data-parcours="${r.parcours.id}">${e(r.parcours.numero)}</button> ${e(T(`etapes.${r.parcours.etape}`))}` : '—'}</td><td>${r.interventions}${r.prochaine_intervention ? `<div class="note">${h(r.prochaine_intervention)}</div>` : ''}</td><td>${r.taches}</td><td>${r.incidents}</td></tr>`).join('')}</tbody></table></div>`;
         document.querySelectorAll('#s-res [data-parcours]').forEach((b) => { b.onclick = () => ficheParcours(Number(b.dataset.parcours)); });
       } catch (err) { document.getElementById('s-res').innerHTML = `<p class="note">${e(err.message)}</p>`; }
@@ -142,11 +142,11 @@
     const ouvrirDetails = (id, fn) => { const z = document.getElementById(id); z.addEventListener('toggle', async () => { if (!z.open || z.dataset.ok) return; z.dataset.ok = '1'; try { z.querySelector('div').innerHTML = await fn(); } catch (err) { z.querySelector('div').innerHTML = `<p class="note">${e(err.message)}</p>`; } }); };
     const min = (x) => (x == null ? '—' : x < 120 ? `${x} min` : `${Math.round(x / 60)} h`);
     ouvrirDetails('s-chrono', async () => { const c = await api('GET', `/continuite/chrono?etablissement_id=${ctx()}&jours=30`);
-      return `<p class="note">${e(c.note)}</p><div class="tableau"><table><thead><tr><th>Domaine</th><th>Mesures</th><th>Médiane</th><th>P90</th><th>En cours</th></tr></thead><tbody>${Object.entries(c.domaines).map(([k, x]) => `<tr><td>${e(k.replace(/_/g, ' '))}</td><td>${x.mesures}</td><td>${min(x.mediane_min)}</td><td>${min(x.p90_min)}</td><td>${x.en_cours ?? '—'}</td></tr>`).join('')}</tbody></table></div>`; });
+      return `<p class="note">${e(c.note)}</p><div class="tableau"><table><thead><tr><th>${e(T('h_domaine'))}</th><th>${e(T('h_mesures'))}</th><th>${e(T('h_mediane'))}</th><th>P90</th><th>${e(T('h_encours'))}</th></tr></thead><tbody>${Object.entries(c.domaines).map(([k, x]) => `<tr><td>${e(k.replace(/_/g, ' '))}</td><td>${x.mesures}</td><td>${min(x.mediane_min)}</td><td>${min(x.p90_min)}</td><td>${x.en_cours ?? '—'}</td></tr>`).join('')}</tbody></table></div>`; });
     ouvrirDetails('s-valeur', async () => { const c = await api('GET', `/continuite/valeur?etablissement_id=${ctx()}&jours=30`);
-      return `<p class="note">${e(c.avertissement)}</p><div class="mvt-kpis">${Object.entries(c.mesures).map(([k, n]) => kpi(n, k.replace(/_/g, ' '))).join('')}</div><p class="note">À mesurer sur le terrain : ${c.a_mesurer_sur_le_terrain.map(e).join(' · ')}</p>`; });
+      return `<p class="note">${e(c.avertissement)}</p><div class="mvt-kpis">${Object.entries(c.mesures).map(([k, n]) => kpi(n, k.replace(/_/g, ' '))).join('')}</div><p class="note">${e(T('a_mesurer'))} : ${c.a_mesurer_sur_le_terrain.map(e).join(' · ')}</p>`; });
     ouvrirDetails('s-groupe', async () => { const c = await api('GET', `/continuite/groupe?etablissement_id=${ctx()}`);
-      return `<p class="note">${e(c.note)}</p><div class="tableau"><table><thead><tr><th>Établissement</th><th>Résidents</th><th>Parcours</th><th>Retours</th><th>Demandes externes</th><th>Tâches en retard</th><th>Incidents</th></tr></thead><tbody>
+      return `<p class="note">${e(c.note)}</p><div class="tableau"><table><thead><tr><th>${e(T('h_etab'))}</th><th>${e(T('k_total'))}</th><th>${e(T('h_parcours'))}</th><th>${e(T('k_retours'))}</th><th>${e(T('k_externes'))}</th><th>${e(T('k_retard'))}</th><th>${e(T('h_incidents'))}</th></tr></thead><tbody>
         ${c.etablissements.map((x) => `<tr><td>${e(x.etablissement)} <span class="note">${e(x.type)}</span></td><td>${x.residents}</td><td>${x.parcours_ouverts}</td><td>${x.retours_prevus}</td><td>${x.demandes_externes}</td><td>${x.taches_en_retard}</td><td>${x.incidents}</td></tr>`).join('')}</tbody></table></div>`; });
   }
 
@@ -245,9 +245,9 @@
     let d; try { d = await api('GET', `/continuite/interventions?etablissement_id=${ctx()}&vue=${etatI.vue}`); } catch (err) { erreur(v, err); return; }
     const c = d.compteurs;
     v.innerHTML = `${entete(T('i_titre', { etab: etabNom() }), T('i_intro'), `<button type="button" class="btn pri" id="i-nouvelle">${e(T('i_nouvelle'))}</button>`)}
-      <div class="mvt-kpis">${kpi(c.total, etatI.vue)}${kpi(c.a_confirmer, T('k_a_confirmer'), true)}${kpi(c.non_realisees, T('i_st.non_realisee'), true)}${kpi(c.sans_reponse, T('k_externes'), true)}${kpi(c.reportees, T('i_st.reportee'))}</div>
+      <div class="mvt-kpis">${kpi(c.total, T(`i_vues.${etatI.vue}`))}${kpi(c.a_confirmer, T('k_a_confirmer'), true)}${kpi(c.non_realisees, T('i_st.non_realisee'), true)}${kpi(c.sans_reponse, T('k_externes'), true)}${kpi(c.reportees, T('i_st.reportee'))}</div>
       <div class="mvt-vues">${Object.keys(TX.fr.i_vues).map((k) => `<button type="button" class="chip" data-i-vue="${k}" aria-pressed="${etatI.vue === k}">${e(T(`i_vues.${k}`))}</button>`).join('')}</div>
-      ${d.interventions.length ? `<div class="tableau"><table><thead><tr><th>N°</th><th>${e(T('i_titre_f'))}</th><th>${e(T('p_resident'))}</th><th>${e(T('i_partenaire'))}</th><th>${e(T('i_prevue'))}</th><th>Statut</th><th></th></tr></thead><tbody>
+      ${d.interventions.length ? `<div class="tableau"><table><thead><tr><th>N°</th><th>${e(T('i_titre_f'))}</th><th>${e(T('p_resident'))}</th><th>${e(T('i_partenaire'))}</th><th>${e(T('i_prevue'))}</th><th>${e(T('h_statut'))}</th><th></th></tr></thead><tbody>
         ${d.interventions.map((i) => `<tr><td>${e(i.numero)}</td><td>${e(i.titre)}${i.acte_reserve ? ' <span class="badge">acte réservé</span>' : ''}${i.priorite !== 'routine' ? ` <span class="badge">${e(T(`priorites.${i.priorite}`))}</span>` : ''}</td>
           <td>${e(i.resident_ref || '—')}</td><td>${e(i.portee === 'externe' ? (i.partenaire || '—') : T('interne'))}${i.partenaire_connecte ? ' <span class="note">(Arrimo)</span>' : ''}</td><td>${h(i.prevue_le)}</td><td>${e(T(`i_st.${i.statut}`))}</td>
           <td>${actionsIntervention(i, d.motifs)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">${e(T('aucun'))}</p>`}`;
@@ -301,7 +301,7 @@
     const v = document.getElementById('v-c-incidents'); if (!v) return;
     let d; try { d = await api('GET', `/continuite/incidents?etablissement_id=${ctx()}`); } catch (err) { erreur(v, err); return; }
     v.innerHTML = `${entete(T('x_titre', { etab: etabNom() }), T('x_intro'), `<button type="button" class="btn pri" id="x-nouveau">${e(T('x_nouveau'))}</button>`)}
-      <div class="mvt-kpis">${kpi(d.compteurs.ouverts, T('k_incidents'))}${kpi(d.compteurs.urgents, 'urgents', true)}</div>
+      <div class="mvt-kpis">${kpi(d.compteurs.ouverts, T('k_incidents'))}${kpi(d.compteurs.urgents, T('urgents'), true)}</div>
       ${d.incidents.length ? d.incidents.map((x) => `<section class="panneau-c"><h3>${e(x.numero)} · ${e(T(`x_types.${x.type}`))}${x.urgent ? ' · urgent' : ''} <span class="note">${e(x.statut)}</span></h3>
         <p class="note">${h(x.survenu_le)} · ${e(x.resident_ref || '')} · ${e(x.signale_par_nom || '')}${x.responsable ? ` → ${e(x.responsable)}` : ''}${x.registre_reglementaire ? ` · ${e(T('x_registre'))}` : ''}</p>
         ${x.description ? `<p>${e(x.description)}</p>` : ''}${liste(x.actions || [], (a) => `${h(a.le)} · ${e(a.action)} <span class="note">${e(a.par || '')}</span>`)}

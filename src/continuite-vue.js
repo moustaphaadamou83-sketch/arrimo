@@ -45,7 +45,7 @@ async function residents(pool, u, q = {}) {
     absents: n((r) => ABSENCES.includes(r.presence)), hospitalises_confirmes: n((r) => r.presence === 'hospitalise' && r.niveau === 'confirme'),
     hospitalises_declares: n((r) => ['hospitalise', 'aux_urgences'].includes(r.presence) && r.niveau !== 'confirme'), localisation_non_confirmee: n((r) => r.presence === 'localisation_non_confirmee'),
     retours_prevus: n((r) => ['retour_annonce', 'retour_preparation'].includes(r.presence)), suivi_post: n((r) => r.presence === 'suivi_post_hospitalisation') },
-  rappel: 'Une absence ne rend jamais la chambre disponible : la place reste conservée tant que le résident n’est pas sorti définitivement.' };
+  rappel: u.langue === 'en' ? 'An absence never makes the room available: the place is kept until the resident has left permanently.' : 'Une absence ne rend jamais la chambre disponible : la place reste conservée tant que le résident n’est pas sorti définitivement.' };
 }
 /** Fiche 360° : point d'entrée vers les modules autorisés (fiche existante + parcours, interventions, incidents, tâches, événements). */
 async function resident360(pool, u, id) {
@@ -72,7 +72,7 @@ async function journee(pool, u, q = {}) {
   const actif = (m) => TE.moduleActif(e, m);
   const [inter, parcours, incidents, retours] = await Promise.all([
     actif('interventions') ? pool.query(`SELECT i.id, i.numero, i.titre, i.statut, i.prevue_le, i.resident_ref, i.portee, i.acte_reserve FROM interventions i
-      WHERE i.etablissement_id = $1 AND i.statut IN ('acceptee', 'planifiee', 'en_cours', 'realisee', 'non_realisee') AND (i.prevue_le::date <= current_date OR i.prevue_le IS NULL)
+      WHERE i.etablissement_id = $1 AND (i.statut IN ('acceptee', 'planifiee', 'en_cours', 'realisee', 'non_realisee') OR (i.statut = 'demandee' AND i.portee = 'interne')) AND (i.prevue_le::date <= current_date OR i.prevue_le IS NULL)
       AND (i.responsable_id = $2 OR (i.responsable_id IS NULL AND (i.assigne_role = $3 OR $4))) ORDER BY i.prevue_le NULLS LAST LIMIT 100`, [e.id, u.id, u.role, K.GERER.includes(u.role)]) : { rows: [] },
     actif('parcours_hospitaliers') ? pool.query(`SELECT p.id, p.numero, p.etape, p.resident_ref, p.retour_prevu_le FROM parcours_hospitaliers p WHERE p.etablissement_id = $1 AND p.statut = 'ouvert' ORDER BY p.modifie_le DESC LIMIT 100`, [e.id]) : { rows: [] },
     actif('incidents') ? pool.query(`SELECT id, numero, type, urgent, statut FROM incidents WHERE etablissement_id = $1 AND statut <> 'clos' AND (responsable_id = $2 OR responsable_id IS NULL) ORDER BY urgent DESC, signale_le LIMIT 50`, [e.id, u.id]) : { rows: [] },

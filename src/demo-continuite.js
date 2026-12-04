@@ -23,10 +23,16 @@ async function peupler(pool, base) {
   if (!['demo', 'recette'].includes(environnement()) && process.env.ARRIMO_PATIENTS_FICTIFS !== '1') throw new ErreurHttp(403, 'residents_reserve_demo');
   const mdp = process.env.DEMO_MOT_DE_PASSE;
   if (!mdp) throw new ErreurHttp(409, 'demo_mot_de_passe_absent');
+  // Milieux de vie de démonstration présents : CHSLD et RPA créés par SH, ou tout milieu fictif doté d'un compte de coordination fictif
   const liste = [...CHSLD, ...RPA];
-  const etabs = (await pool.query(`SELECT id, code, config_id FROM etablissements WHERE code = ANY($1) AND type_etablissement = 'chsld' AND module_actif ORDER BY code`, [liste.map((c) => c.code)])).rows;
+  const etabs = (await pool.query(`SELECT e.id, e.code, e.config_id, (SELECT u.email FROM utilisateurs u JOIN utilisateur_etablissements ue ON ue.utilisateur_id = u.id
+        WHERE ue.etablissement_id = e.id AND u.actif AND u.email LIKE 'coordination.%@%.example.invalid' ORDER BY u.id LIMIT 1) AS courriel
+      FROM etablissements e WHERE e.type_etablissement = 'chsld' AND e.module_actif AND (e.code = ANY($1) OR EXISTS (SELECT 1 FROM utilisateurs u
+        JOIN utilisateur_etablissements ue ON ue.utilisateur_id = u.id WHERE ue.etablissement_id = e.id AND u.email LIKE 'coordination.%@%.example.invalid')) ORDER BY e.code`, [liste.map((c) => c.code)])).rows;
   if (!etabs.length) throw new ErreurHttp(409, 'demo_chsld_absents');
-  if ((await pool.query('SELECT 1 FROM reseaux_coordination WHERE code = $1', [RESEAU.code])).rowCount) return { cree: false, deja: true };
+  const HOPITAL = 'Hôpital régional fictif (sans Arrimo)';
+  const fait = async (id) => (await pool.query('SELECT 1 FROM parcours_hospitaliers WHERE etablissement_id = $1 AND hopital_libre = $2', [id, HOPITAL])).rowCount > 0;
+  if ((await pool.query('SELECT 1 FROM reseaux_coordination WHERE code = $1', [RESEAU.code])).rowCount && (await Promise.all(etabs.map((e) => fait(e.id)))).every(Boolean)) return { cree: false, deja: true };
   // Arrimo Network activé pour ces établissements fictifs seulement
   await pool.query(`UPDATE etablissements SET modules = COALESCE(modules, '{}'::jsonb) || '{"reseau_coordination": true}' WHERE id = ANY($1)`, [etabs.map((e) => e.id)]);
   // CLSC fictif (organisation prestataire) et son intervenant
@@ -57,17 +63,24 @@ async function peupler(pool, base) {
   const ilYa = (h) => new Date(Date.now() - h * 3600000).toISOString();
   for (const e of etabs) {
     const fiche = liste.find((c) => c.code === e.code);
+    const courriel = e.courriel || (fiche && courrielDe(fiche, 'coordination'));
+    if (!courriel) continue;
     let jeton;
-    try { jeton = (await appel(null, 'POST', '/connexion', { email: courrielDe(fiche, 'coordination'), mot_de_passe: mdp })).token; } catch { continue; }
+    try { jeton = (await appel(null, 'POST', '/connexion', { email: courriel, mot_de_passe: mdp })).token; } catch { continue; }
     try {
-      const res = (await appel(jeton, 'GET', `/continuite/residents?etablissement_id=${e.id}`)).residents.filter((r) => r.statut === 'present');
+      if (await fait(e.id)) continue;
+      // Résidents présents sans hospitalisation ni transfert déjà en cours (moteur de coordination existant)
+      const res = (await appel(jeton, 'GET', `/continuite/residents?etablissement_id=${e.id}`)).residents.filter((r) => r.statut === 'present' && !r.parcours);
+      const libres = (await pool.query(`SELECT r.id FROM residents r WHERE r.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM coordinations c WHERE c.resident_id = r.id
+        AND c.statut IN ('preparee', 'envoyee', 'acceptee', 'en_cours'))`, [res.map((r) => r.id)])).rows.map((r) => r.id);
+      res.splice(0, res.length, ...res.filter((r) => libres.includes(r.id)));
       if (res.length < 4) continue;
       // 1. Parcours autonome en cours : départ confirmé, arrivée aux urgences déclarée par téléphone (hôpital sans compte Arrimo)
-      const p1 = await appel(jeton, 'POST', '/continuite/parcours', { etablissement_id: e.id, resident_id: res[0].id, hopital_libre: 'Hôpital régional fictif (sans Arrimo)', decision: true, source: 'sur_place', survenu_le: ilYa(5) });
+      const p1 = await appel(jeton, 'POST', '/continuite/parcours', { etablissement_id: e.id, resident_id: res[0].id, hopital_libre: HOPITAL, decision: true, source: 'sur_place', survenu_le: ilYa(5) });
       await appel(jeton, 'POST', `/continuite/parcours/${p1.id}/etape`, { etape: 'depart', source: 'sur_place', survenu_le: ilYa(4.5) });
       await appel(jeton, 'POST', `/continuite/parcours/${p1.id}/etape`, { etape: 'arrivee_urgences', niveau: 'declare', source: 'appel', source_detail: 'Poste de l’urgence', survenu_le: ilYa(4) });
       // 2. Retour annoncé pour demain : tableau de préparation partiellement rempli
-      const p2 = await appel(jeton, 'POST', '/continuite/parcours', { etablissement_id: e.id, resident_id: res[1].id, hopital_libre: 'Hôpital régional fictif (sans Arrimo)', decision: true, source: 'sur_place', survenu_le: ilYa(72) });
+      const p2 = await appel(jeton, 'POST', '/continuite/parcours', { etablissement_id: e.id, resident_id: res[1].id, hopital_libre: HOPITAL, decision: true, source: 'sur_place', survenu_le: ilYa(72) });
       await appel(jeton, 'POST', `/continuite/parcours/${p2.id}/etape`, { etape: 'depart', source: 'sur_place', survenu_le: ilYa(71) });
       await appel(jeton, 'POST', `/continuite/parcours/${p2.id}/etape`, { etape: 'hospitalisation', niveau: 'confirme', source: 'appel', survenu_le: ilYa(70) });
       await appel(jeton, 'POST', `/continuite/parcours/${p2.id}/etape`, { etape: 'retour_annonce', source: 'courriel', retour_prevu_le: new Date(Date.now() + 26 * 3600000).toISOString() });

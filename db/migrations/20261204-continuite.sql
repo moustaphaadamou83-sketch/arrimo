@@ -211,7 +211,7 @@ CREATE TABLE IF NOT EXISTS incident_actions (
 
 -- Tâches transversales : origine, dépendance, récurrence (colonnes facultatives ; l'ancien moteur reste le même)
 ALTER TABLE taches_etab DROP CONSTRAINT IF EXISTS taches_etab_type_check;
-ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'suivi', 'intervention'));
+ALTER TABLE taches_etab ADD CONSTRAINT taches_etab_type_check CHECK (type IN ('entretien', 'preparation_chambre', 'administratif', 'transmission', 'relance', 'demande_famille', 'suivi', 'intervention'));
 ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS origine_type text CHECK (origine_type IS NULL OR origine_type IN ('resident', 'admission', 'transfert', 'parcours', 'retour', 'intervention', 'incident', 'transport', 'chambre', 'demande_externe'));
 ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS origine_id int;
 ALTER TABLE taches_etab ADD COLUMN IF NOT EXISTS depend_de int REFERENCES taches_etab(id);

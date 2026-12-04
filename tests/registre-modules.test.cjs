@@ -18,7 +18,8 @@ test('Hôpital : 12 modules au plus, Congés et Alertes séparés, jamais Dépar
 });
 test('Hébergement (CHSLD, RPA) : Résidents, Départs, Secours 911, jamais Interhospitalier', () => {
   // Refonte CHSLD (2 déc. 2026) : onze modules ; Départs et Transferts réunis dans Mouvements ; Alertes dans Chrono ; Agenda
-  assert.deepStrictEqual(R.NAV.hebergement.map((m) => m.id), ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']);
+  // Continuité des soins (4 déc. 2026) : module « soins » (Ma journée, Parcours, Interventions, Incidents, Arrimo Network)
+  assert.deepStrictEqual(R.NAV.hebergement.map((m) => m.id), ['accueil', 'residents', 'soins', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']);
   for (const type of [null, 'rpa', 'ri']) {
     const e = ecrans(heb({ transport_ambulancier: true }, type));
     assert.ok(e.includes('c-departs') && e.includes('c-alertes') && e.includes('c-urgences'), type);
