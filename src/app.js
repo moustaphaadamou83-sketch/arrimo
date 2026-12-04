@@ -119,6 +119,9 @@ function creerApp(pool, options = {}) {
     .then(async (r) => {
       // Noms des types d'unité dans la langue demandée
       if (req.langue !== 'fr' && r && typeof r === 'object') traduireTypes(r, await traducteurTypes(pool, req.langue));
+      // Textes enregistrés en français (journal, étapes, postes, zones, types) : copie traduite en anglais (src/textes-en.js)
+      // Sauf les écrans d'administration et de structure : leurs valeurs pré-remplissent des formulaires et doivent rester telles qu'enregistrées
+      if (req.langue === 'en' && r && typeof r === 'object' && !/^\/(admin|structure)(\/|$)/.test(req.path)) r = require('./textes-en').traduireReponse(r, 'en');
       res.json(r ?? { ok: true });
     }).catch(next);
 

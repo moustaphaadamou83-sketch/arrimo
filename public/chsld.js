@@ -473,6 +473,8 @@
           ${gerer() && p.etat === 'libre' ? `<div class="actions"><button class="btn" data-conf="${p.id}">${C('chambres.confirmer')}</button></div>` : ''}</div>`).join('')}</div>`; }).join('')}`;
     v.querySelectorAll('[data-res]').forEach((b) => { b.onclick = () => { etat.chResident = Number(b.dataset.res); allerA('c-residents'); }; });
     v.querySelectorAll('[data-conf]').forEach((b) => { b.onclick = () => agir(b, () => api('POST', `/lits/${b.dataset.conf}/confirmer-disponibilite`), t('chsld.actions.ok')); });
+    // Disponibilité par chambre (4 déc.) : lits libres, chambres entièrement ou partiellement libres, lesquelles
+    window.ArrimoDispoChambres?.monter(v, places.map((p) => ({ id: p.id, code: p.code, etat: cle(p) === 'libre' ? 'libre' : p.etat, unite: p.unite, chambre: p.chambre, confirme: !!p.confirme })), v.querySelector('.ch-legende'));
     if (role() !== 'entretien') await panneauHebergement(v, places);
     // Refonte CHSLD (2 déc. 2026) : places internes et réseau, liste d'attente officielle, départs prévisionnels (même panneau que la Bourse)
     if (role() !== 'entretien') await window.ArrimoPlacesChsld?.panneau(v, window.optsFlux());

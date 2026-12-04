@@ -1290,11 +1290,13 @@ async function vueLits() {
   }).join('');
   // La hiérarchie nouvellement ajoutée est présentée ici en français; sa traduction complète n’est pas dans ce lot.
   const panneauStructure=langue==='fr'?`<details class="panneau-c" style="margin-bottom:14px"><summary>Structure de l’établissement</summary><p class="note">${t('admin.etab_courant',{etab:esc(etabCtx().nom)})} · Capacités calculées depuis les chambres, lits et civières enregistrés.</p><div class="pile">${parUnite||'<p class="vide">Aucune unité configurée.</p>'}</div></details>`:'';
-  const adminStructure = etat.moi.utilisateur.admin ? `<button class="btn" data-structure-admin>Gérer la structure</button>` : '';
+  const adminStructure = etat.moi.utilisateur.admin ? `<button class="btn" data-structure-admin>${esc(langue === 'en' ? 'Manage structure' : 'Gérer la structure')}</button>` : '';
   v.innerHTML = `<div class="entete"><div><h2>${esc(t('lits.titre', { etab: etabCtx().nom }))}</h2><p>${esc(t('lits.intro'))}</p></div>${adminStructure}</div>
     ${panneauStructure}
     <div class="chips"><button class="chip" aria-pressed="${etat.filtreUnite === '*'}" data-u="*">${esc(t('lits.toutes_unites'))}</button>${unites.map(([id, nom]) => `<button class="chip" aria-pressed="${String(etat.filtreUnite) === String(id)}" data-u="${id}">${esc(nom)}</button>`).join('')}</div>
     <div class="kanban">${cols}</div>`;
+  // Disponibilité par chambre (4 déc.) : même logique que les hébergements ; suit le filtre d'unité
+  window.ArrimoDispoChambres?.monter(v, liste.map((l) => ({ id: l.id, code: l.code, etat: l.etat, unite: l.unite, chambre: l.chambre, confirme: l.disponibilite_confirmation === 'capacite_confirmee' })), v.querySelector('.kanban'));
   const gestion = v.querySelector('[data-structure-admin]');
   if (gestion) gestion.onclick = () => { etat.adminOnglet = 'structure'; allerA('admin'); };
   v.querySelectorAll('[data-u]').forEach((c) => { c.onclick = () => { etat.filtreUnite = c.dataset.u; rafraichir(); }; });

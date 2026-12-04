@@ -29,6 +29,7 @@
   --attention: #F59E0B;
   --critique: #DC2626;
   --info: #2563EB;
+  --occupe: #7C3AED;
   --inactif: #94A3B8;
   /* Nuances de lecture des statuts : mêmes teintes, plus sombres, pour du texte lisible (contraste AA) */
   --succes-texte: #15803D;
@@ -81,6 +82,7 @@
   --texte-2: #A7B9C6;
   --texte-2-fond: #A7B9C6;
   --info: #60A5FA;
+  --occupe: #A78BFA;
   --succes-texte: #4ADE80;
   --attention-texte: #FBBF24;
   --critique-texte: #F87171;
@@ -736,12 +738,12 @@ html.theme-bascule *, html.theme-bascule *::before, html.theme-bascule *::after 
 .ch-etat::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--inactif); flex: none; }
 .ch-libre::before, .ch-present::before, .ch-recue::before, .ch-faite::before, .ch-admise::before, .ch-acceptee::before { background: var(--succes); }
 .ch-retour_en_route::before, .ch-retour_a_reintegrer::before, .ch-reserve::before, .ch-preadmission::before, .ch-place_proposee::before, .ch-envoyee::before, .ch-en_cours::before, .ch-en_verification::before { background: var(--info); }
-.ch-occupe::before { background: var(--secondaire); }
+.ch-occupe::before { background: var(--occupe); }
 .ch-conservee::before, .ch-hospitalise::before, .ch-absent::before, .ch-nettoyage::before, .ch-a_faire::before, .ch-documents_manquants::before, .ch-transfert_en_cours::before { background: var(--attention); }
 .ch-indispo::before, .ch-refusee::before, .ch-expiree::before { background: var(--critique); }
 .ch-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--e2); margin-bottom: var(--e4); }
 .ch-place { background: var(--carte); border: 1px solid var(--bordure); border-left: 4px solid var(--inactif); border-radius: var(--rayon); padding: var(--e2) var(--e3); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ch-p-libre { border-left-color: var(--succes); } .ch-p-reserve { border-left-color: var(--info); } .ch-p-occupe { border-left-color: var(--secondaire); }
+.ch-p-libre { border-left-color: var(--succes); } .ch-p-reserve { border-left-color: var(--info); } .ch-p-occupe { border-left-color: var(--occupe); }
 .ch-p-conservee, .ch-p-nettoyage { border-left-color: var(--attention); } .ch-p-indispo { border-left-color: var(--critique); }
 .ch-place-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--e2); }
 .ch-legende { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e4); margin-bottom: var(--e3); align-items: center; }
@@ -1397,7 +1399,7 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .mvt-vues { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .mvt-filtres { gap: 8px; flex-wrap: wrap; margin-bottom: 10px; } .mvt-filtres input { flex: 1 1 240px; }
 .mvt-liste { display: grid; gap: 8px; }
-.mvt-carte { border-left: 5px solid var(--bordure, #E2E8F0); } .mvt-carte.etat-a_traiter { border-left-color: var(--attention, #F59E0B); } .mvt-carte.etat-en_cours { border-left-color: var(--info, #2563EB); }
+.mvt-carte { border-left: 5px solid var(--bordure, #E2E8F0); } .mvt-carte.etat-a_traiter { border-left-color: var(--attention); } .mvt-carte.etat-en_cours { border-left-color: var(--info, #2563EB); }
 .mvt-prochaine { margin: 4px 0; }
 .w-res { display: grid; gap: 4px; margin: 6px 0; } .ligne-res { text-align: left; border: 1px solid var(--bordure, #E2E8F0); border-radius: 8px; padding: 6px 10px; background: transparent; color: inherit; cursor: pointer; }
 .ligne-res.choisi { border-color: var(--principal); box-shadow: 0 0 0 2px var(--principal) inset; }
@@ -1412,7 +1414,7 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 .ag-grille > .ag-jour { border: 1px solid var(--bordure, #E2E8F0); border-radius: 8px; padding: 6px; min-height: 70px; min-width: 0; }
 .ag-date { font-weight: 700; font-size: .85rem; margin-bottom: 4px; }
 .ag-ev { font-size: .8rem; border-left: 3px solid var(--secondaire, #159895); padding-left: 4px; margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ag-ev.st-en_cours { border-left-color: var(--info, #2563EB); } .ag-ev.st-demandee, .ag-ev.st-alternative_proposee { border-left-color: var(--attention, #F59E0B); }
+.ag-ev.st-en_cours { border-left-color: var(--info, #2563EB); } .ag-ev.st-demandee, .ag-ev.st-alternative_proposee { border-left-color: var(--attention); }
 .alerte-txt { color: var(--critique, #DC2626); }
 @media (max-width: 700px) { .ag-grille.ag-semaine, .ag-grille.ag-mois { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Chrono régional (2 déc. 2026) */
@@ -1426,3 +1428,16 @@ body.mode-presentation #b-notif, body.mode-presentation #b-menu { visibility: hi
 /* Cases à cocher et boutons radio (contrôle visuel du 3 déc. 2026) : jamais étirés par la règle générale des champs (portail des proches). */
 input[type="radio"], input[type="checkbox"] { width: auto; min-width: 0; height: auto; min-height: 0; display: inline-block; padding: 0; margin: 0 6px 0 0; vertical-align: middle; flex: none; }
 label.case { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Disponibilité par chambre (4 déc. 2026) : lits libres, chambres entièrement ou partiellement libres */
+.dispo-chambres { margin-bottom: var(--e3); }
+.dispo-chambres .dc-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--e2); flex-wrap: wrap; }
+.dispo-chambres .dc-tete h3 { margin: 0; }
+.dc-resume { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e4); margin: var(--e2) 0 4px; }
+.dc-kpi b { font-size: 1.35em; color: var(--principal); }
+.dc-detail { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--e3); margin-top: var(--e2); }
+.dc-unite h4 { margin: 0 0 6px; }
+.dc-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dc-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--bordure); border-left: 4px solid var(--succes); border-radius: var(--rayon); background: var(--carte); min-width: 0; }
+.dc-ch.dc-partielle { border-left-color: var(--attention); }
+.dc-lits { display: flex; flex-wrap: wrap; gap: 4px; }
