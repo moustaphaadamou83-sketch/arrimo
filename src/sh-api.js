@@ -79,6 +79,8 @@ function brancherSh(api, pool, route) {
   // Démonstration CHSLD : scénarios fictifs après la création des deux CHSLD par la console (environnement fictif seulement)
   api.post('/sh/demo-chsld/peupler', sh((req) => require('./demo-chsld').peuplerDemo(pool, `http://127.0.0.1:${req.socket.localPort}`)));
   api.post('/sh/demo-chsld/comptes', sh(() => require('./demo-chsld').simplifierComptesDemo(pool)));
+  // Continuité des soins et Arrimo Network (4 déc. 2026) : réseau, CLSC fictif, conventions et scénarios sur les milieux de vie de démonstration
+  api.post('/sh/demo-continuite/peupler', sh((req) => require('./demo-continuite').peupler(pool, `http://127.0.0.1:${req.socket.localPort}`)));
   /**
    * Profil de pays diffusé par SH (créé dans l'écran « Pays ») : créé s'il est absent, sinon mis à jour.
    * Le format de référence ne change jamais une fois qu'un établissement utilise ce profil (les références existantes
@@ -434,6 +436,12 @@ function brancherSh(api, pool, route) {
   api.post('/sh/connexions/:code', sh((req) => connexions.creer(pool, req.params.code, req.body || {}, parSh(req.body))));
   api.post('/sh/connexions/:code/:genre/:id/revoquer', sh((req) => connexions.revoquer(pool, req.params.code, req.params.genre, Number(req.params.id), parSh(req.body))));
 
+  // Arrimo Network (addendum du 4 déc. 2026) : réseaux de coordination (adhésions multiples), conventions de partage — SH seulement
+  const RC = require('./reseau-coordination');
+  api.get('/sh/reseaux', sh(() => RC.shReseaux(pool)));
+  api.post('/sh/reseaux', sh((req) => RC.shEnregistrerReseau(pool, req.body || {})));
+  api.post('/sh/reseaux/membres', sh((req) => RC.shMembre(pool, req.body || {})));
+  api.post('/sh/conventions', sh((req) => RC.shConvention(pool, req.body || {})));
   api.get('/sh/specialites', sh(async () => (await pool.query('SELECT * FROM specialites_catalogue ORDER BY ordre')).rows));
   api.post('/sh/etablissements/:code/specialites', sh(async (req) => {
     const e = await etabParCode(req.params.code);

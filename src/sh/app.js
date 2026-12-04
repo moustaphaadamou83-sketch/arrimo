@@ -422,10 +422,21 @@ function creerAppSh(pool, { env = process.env } = {}) {
       const crees = await provisionner(sh, { environnement, modules: { portail_proches: true, messagerie_securisee: true }, existants, lireStructure });
       // Le peuplement saisit environ 130 résidents par l'API : délai prolongé pour cet appel seulement
       const peuplement = await appeler(cible(environnement), 'POST', '/sh/demo-chsld/peupler', {}, { delaiMs: 600000 });
+      // Continuité des soins et Arrimo Network : réseau fictif, CLSC, conventions et scénarios (rejouable ; un échec n'annule pas la démonstration)
+      await appeler(cible(environnement), 'POST', '/sh/demo-continuite/peupler', {}, { delaiMs: 300000 }).catch(() => null);
       await journal(pool, req.u, 'Démonstration CHSLD créée', crees.map((c) => c.code).join(', '), `environnement ${environnement} · ${peuplement.comptes.length} comptes`, null);
       Object.assign(etat, { statut: 'termine', fin: new Date().toISOString(), etablissements: crees.map((c) => ({ id: c.hopital_id, code: c.code, nom: c.nom, reprise: c.reprise })), comptes: peuplement.comptes, proche: peuplement.proche, scenarios: peuplement.scenarios });
     })().catch((e) => Object.assign(etat, { statut: 'echec', fin: new Date().toISOString(), erreur: e.message }));
     return etat;
+  }));
+  // Démonstration Continuité / Arrimo Network sur un environnement fictif déjà peuplé (4 déc. 2026) : rejouable, journalisée
+  api.post('/demo-continuite', route(async (req) => {
+    if (req.u.role !== 'administration') throw new ErreurSh(403, 'Réservé à l’administration.');
+    const environnement = String(req.body.environnement || '');
+    if (!['demo', 'demo_abc', 'pilote', 'recette'].includes(environnement)) throw new ErreurSh(409, 'Seulement dans un environnement fictif.');
+    const r = await appeler(cible(environnement), 'POST', '/sh/demo-continuite/peupler', {}, { delaiMs: 300000 });
+    await journal(pool, req.u, 'Démonstration continuité des soins', environnement, r.deja ? 'déjà en place' : `${(r.etablissements || []).join(', ')} · ${r.organisation}`);
+    return r;
   }));
   /**
    * Démonstration RPA : « Résidence des Pins », type local RPA (moteur CHSLD), créée par le parcours SH habituel dans un
@@ -454,6 +465,8 @@ function creerAppSh(pool, { env = process.env } = {}) {
       const lireStructure = (h) => appeler(cible(environnement), 'GET', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/structure/detaillee`);
       const crees = await provisionner(sh, { environnement, liste: RPA, modules: { portail_proches: true, messagerie_securisee: true }, existants, lireStructure });
       const peuplement = await appeler(cible(environnement), 'POST', '/sh/demo-rpa/peupler', {}, { delaiMs: 600000 });
+      // Continuité des soins et Arrimo Network : réseau fictif, CLSC, conventions et scénarios (rejouable ; un échec n'annule pas la démonstration)
+      await appeler(cible(environnement), 'POST', '/sh/demo-continuite/peupler', {}, { delaiMs: 300000 }).catch(() => null);
       await journal(pool, req.u, 'Démonstration RPA créée', crees.map((c) => c.code).join(', '), `environnement ${environnement} · ${peuplement.residents} résidents fictifs · ${peuplement.comptes.length} compte(s)`, null);
       Object.assign(etat, { statut: 'termine', fin: new Date().toISOString(), etablissements: crees.map((c) => ({ id: c.hopital_id, code: c.code, nom: c.nom, reprise: c.reprise })), comptes: peuplement.comptes, proche: peuplement.proche, residents: peuplement.residents });
     })().catch((e) => Object.assign(etat, { statut: 'echec', fin: new Date().toISOString(), erreur: e.message }));
@@ -795,6 +808,19 @@ function creerAppSh(pool, { env = process.env } = {}) {
   api.put('/hopitaux/:id/territoire', route(async (req) => { const h = await hopital(entier(req.params.id)); if (!h.relie) throw new ErreurSh(409, 'Créez et reliez d’abord l’établissement dans son environnement.');
     const r = await appeler(cible(h.environnement), 'PUT', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/territoire`, { ...req.body, par: req.u.email });
     await journal(pool, req.u, 'Territoire modifié', `${h.code_etab} · ${h.nom}`, (r.detail || []).join(' · ')); return r; }));
+  // Arrimo Network (addendum du 4 déc. 2026) : réseaux de coordination, adhésions (plusieurs par établissement) et conventions de partage
+  // (services autorisés, niveau d'information, période). Rien n'est partagé sans convention active ; tout est journalisé ici et dans l'environnement.
+  api.get('/reseaux-coordination', route(async (req) => appeler(cible(String(req.query.environnement || '')), 'GET', '/sh/reseaux')));
+  for (const [chemin, cibleChemin, libelle] of [['/reseaux-coordination', '/sh/reseaux', 'Réseau de coordination enregistré'],
+    ['/reseaux-coordination/membres', '/sh/reseaux/membres', 'Adhésion à un réseau modifiée'], ['/reseaux-coordination/conventions', '/sh/conventions', 'Convention de partage enregistrée']]) {
+    api.post(chemin, route(async (req) => {
+      if (!['administration', 'implantation'].includes(req.u.role)) throw new ErreurSh(403, 'Réservé à l’administration et à l’implantation.');
+      const { environnement, ...corps } = req.body || {};
+      const r = await appeler(cible(String(environnement || '')), 'POST', cibleChemin, corps);
+      await journal(pool, req.u, libelle, String(environnement), JSON.stringify(corps).slice(0, 400));
+      return r;
+    }));
+  }
   // Grille d'escalade d'un établissement (2 déc. 2026) : lecture et modification depuis SH, journalisées des deux côtés
   api.get('/hopitaux/:id/escalades', route(async (req) => {
     const h = await hopital(entier(req.params.id)); if (!h.relie || TE.estSecours(h.type_etablissement)) return { grille: {} };

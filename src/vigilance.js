@@ -30,6 +30,9 @@ const RESPONSABLES = {
   quote_part_contradiction: 'Responsable opérationnel de l’urgence, avec le CCS',
   incoherence: 'Coordination des lits de l’établissement',
   reaffectation_exceptionnelle: 'Coordination des lits de l’établissement',
+  arrivee_non_confirmee: 'Coordination du milieu de vie', information_ancienne: 'Coordination du milieu de vie', retour_sans_preparation: 'Coordination du milieu de vie',
+  confirmation_manquante: 'Infirmière ou coordination responsable', intervention_non_confirmee: 'Responsable de l’intervention', intervention_non_realisee: 'Coordination des soins',
+  demande_externe_sans_reponse: 'Coordination des soins', tache_non_attribuee: 'Coordination du milieu de vie',
 };
 const PALIERS = {
   vigilance: { niveau: 'modere', texte: 'vigilance' },
@@ -509,6 +512,8 @@ async function blocages(pool, utilisateur, etabId, { interne = false } = {}) {
     }
   }
   const { attendues } = await transversales(pool, utilisateur, etabId, cfg, ajouter);
+  // Continuité des soins (4 déc. 2026) : confirmations manquantes, demandes externes sans réponse, retours sans préparation, information ancienne
+  await require('./continuite-vue').detecter(pool, etabId, ajouter);
   // Dernier événement enregistré pour chaque ressource signalée
   const litsIds = alertes.filter((a) => a.genre === 'lit').map((a) => a.ressource_id);
   const civIds = alertes.filter((a) => a.genre === 'civiere').map((a) => a.ressource_id);

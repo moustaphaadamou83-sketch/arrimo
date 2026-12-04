@@ -498,7 +498,7 @@ async function vueHopitaux(v) {
   const voitEnvs = ['administration', 'implantation', 'support'].includes(etat.moi.utilisateur.role);
   const [liste, envs] = await Promise.all([api('GET', `/hopitaux${qs ? `?${qs}` : ''}`), voitEnvs ? api('GET', '/environnements') : []]);
   v.innerHTML = `<div class="entete"><div><h2>Établissements clients</h2><p>Chaque établissement suit un assistant en 6 étapes. Les 7 étapes de contrôle existantes restent conservées sous le capot, et le module ne s’active qu’après validation des prérequis.</p></div>
-      <div class="actions">${etat.moi?.utilisateur?.role === 'administration' ? `<button class="btn" id="b-demo-chsld">Créer les CHSLD de démonstration</button><button class="btn" id="b-demo-rpa">Créer la RPA de démonstration</button>` : ''}<button class="btn pri" id="b-nouveau">${icone('plus')}Nouvel établissement</button></div></div>
+      <div class="actions">${etat.moi?.utilisateur?.role === 'administration' ? `<button class="btn" id="b-demo-chsld">Créer les CHSLD de démonstration</button><button class="btn" id="b-demo-rpa">Créer la RPA de démonstration</button><button class="btn" id="b-demo-cont">Démo continuité et réseau</button>` : ''}<button class="btn pri" id="b-nouveau">${icone('plus')}Nouvel établissement</button></div></div>
     <div class="envs">${envs.map((e) => `<span class="env"><span class="etat-niveau ${e.joignable ? 'n-vert' : 'n-rouge'}">${esc(e.nom)}</span>
       <span class="note">${e.joignable ? pl('{n|aucun établissement|# établissement|# établissements}', { n: e.etablissements }) : 'ne répond pas'}</span></span>`).join('') || '<span class="note">Aucun environnement relié à la console.</span>'}</div>
     <div class="ligne filtres">
@@ -520,6 +520,7 @@ async function vueHopitaux(v) {
   $('#f-statut').onchange = (e) => { f.statut = e.target.value; afficher(); };
   $('#f-env').onchange = (e) => { f.environnement = e.target.value; afficher(); };
   v.querySelectorAll('[data-h]').forEach((b) => { b.onclick = () => { etat.hopital = Number(b.dataset.h); etat.imports = {}; afficher(); window.scrollTo(0, 0); }; });
+  if (voitEnvs) blocNetwork(v, envs.filter((e) => e.joignable));
   $('#b-nouveau').onclick = () => {
     modale('Nouvel établissement', `<div class="form-modale">${formHopital()}</div><p class="note">La position sert à créer l’établissement dans l’environnement (proximité, carte). Vous pourrez tout modifier ensuite.</p>`,
       [{ label: 'Annuler' }, { label: 'Créer l’établissement', pri: true, run: async () => {
@@ -536,6 +537,10 @@ async function vueHopitaux(v) {
     $('#h-type').onchange = (e) => { afficherModulesType(e.target.value, $('#h-modules')); afficherTypesLocaux(); };
     $('#h-pays').onchange = afficherTypesLocaux; afficherTypesLocaux();
   };
+  if ($('#b-demo-cont')) $('#b-demo-cont').onclick = () => modale('Démonstration continuité des soins et Arrimo Network',
+    `<p>Ajoute, dans un environnement fictif déjà peuplé (CHSLD et RPA de démonstration) : un réseau, un CLSC fictif avec son compte d’intervenant, des conventions de partage et des scénarios (parcours hospitalier autonome, retour annoncé, demande au CLSC, incident). Rejouable.</p>
+     <label class="lbl" for="dc-env">Environnement</label><select id="dc-env">${['demo_abc', 'pilote', 'demo', 'recette'].map((k) => `<option value="${k}">${esc(ENVS[k] || k)}</option>`).join('')}</select>`,
+    [{ label: 'Annuler' }, { label: 'Lancer', pri: true, run: async () => { try { const r = await api('POST', '/demo-continuite', { environnement: $('#dc-env').value }); toast(r.deja ? 'Déjà en place dans cet environnement.' : `Créée : ${(r.etablissements || []).join(', ')} + ${r.organisation}.`); return true; } catch (e) { toast(e.message, true); return false; } } }]);
   if ($('#b-demo-rpa')) $('#b-demo-rpa').onclick = () => modale('Créer la RPA de démonstration',
     `<p>Crée <b>Résidence des Pins (RPA)</b> (40 logements) par le parcours SH habituel : type CHSLD avec le type local « Résidence privée pour aînés (RPA) », création dans l’environnement, import de la structure et des comptes, liste de contrôle, activation ; puis 29 résidents fictifs, une arrivée prévue et une proche invitée dans Arrimo Famille.</p>
      <p class="note">Environnement fictif seulement. Le compte de la RPA utilise le mot de passe de démonstration déjà en place. Aucune fonction clinique n’est activée.</p>
@@ -568,6 +573,44 @@ async function vueHopitaux(v) {
     } }]);
 }
 
+/** Arrimo Network (addendum du 4 déc. 2026) : réseaux, adhésions multiples et conventions de partage, par environnement. Rien n'est partagé sans convention. */
+async function blocNetwork(v, envs) {
+  if (!envs.length) return;
+  const zone = document.createElement('details'); zone.className = 'architecture-modules'; v.append(zone);
+  const env = etat.envNetwork && envs.some((e) => e.code === etat.envNetwork) ? etat.envNetwork : envs[0].code;
+  const SERV = { parcours: 'Parcours hospitaliers', interventions: 'Interventions', transferts: 'Transferts et identités', messagerie: 'Messagerie', bourse: 'Bourse régionale', evenements: 'Notification des événements' };
+  const TYPES = { groupe_prive: 'Groupe privé', territorial: 'Territorial', regional: 'Régional', provincial: 'Provincial', thematique: 'Thématique' };
+  let d; try { d = await api('GET', `/reseaux-coordination?environnement=${encodeURIComponent(env)}`); } catch (e) { zone.innerHTML = `<summary><b>Arrimo Network</b></summary><p class="note">${esc(e.message)}</p>`; return; }
+  zone.innerHTML = `<summary><b>Arrimo Network : réseaux et conventions de partage</b> <span class="note">(${d.reseaux.length} réseau(x), ${d.conventions.length} convention(s))</span></summary>
+    <p class="note">Un établissement peut fonctionner seul ou appartenir à plusieurs réseaux. Aucune donnée ne circule entre organisations sans convention active : services autorisés, niveau d’information (référence ou liaison minimale), période. Tout est journalisé.</p>
+    <div class="ligne"><label class="lbl" for="nw-env">Environnement</label><select id="nw-env">${envs.map((e) => `<option value="${esc(e.code)}"${e.code === env ? ' selected' : ''}>${esc(e.nom)}</option>`).join('')}</select></div>
+    <h4>Réseaux</h4>${d.reseaux.length ? `<div class="tableau"><table><thead><tr><th>Code</th><th>Nom</th><th>Type</th><th>Membres actifs</th><th>Membres</th></tr></thead><tbody>${d.reseaux.map((r) => `<tr><td>${esc(r.code)}</td><td>${esc(r.nom)}${r.actif ? '' : ' <span class="note">(inactif)</span>'}</td><td>${esc(TYPES[r.type] || r.type)}</td><td>${r.membres}</td>
+      <td class="note">${d.membres.filter((m) => m.reseau_id === r.id).map((m) => `${esc(m.etab_code || m.org_code)} (${esc(m.statut)})`).join(', ') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Aucun réseau.</p>'}
+    <div class="ligne"><input id="nw-code" maxlength="24" placeholder="Code (ex. RES-EST)" style="max-width:150px"><input id="nw-nom" maxlength="120" placeholder="Nom du réseau" style="max-width:260px">
+      <select id="nw-type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button class="btn" type="button" id="nw-creer">Enregistrer le réseau</button></div>
+    <div class="ligne"><select id="nw-m-res">${d.reseaux.map((r) => `<option value="${esc(r.code)}">${esc(r.code)}</option>`).join('')}</select><input id="nw-m-etab" maxlength="40" placeholder="Code établissement" style="max-width:170px">
+      <input id="nw-m-org" maxlength="40" placeholder="ou code organisation" style="max-width:170px"><select id="nw-m-statut"><option value="actif">Actif</option><option value="invite">Invité</option><option value="suspendu">Suspendu</option></select>
+      <button class="btn" type="button" id="nw-membre">Enregistrer l’adhésion</button></div>
+    <h4>Conventions de partage</h4>${d.conventions.length ? `<div class="tableau"><table><thead><tr><th>N°</th><th>Établissement</th><th>Partenaire</th><th>Services</th><th>Niveau</th><th>Période</th><th>Statut</th></tr></thead><tbody>${d.conventions.map((c) => `<tr><td>${c.id}</td><td>${esc(c.etab_code)}</td><td>${esc(c.partenaire_etab_code || c.partenaire_org_code)}</td>
+      <td class="note">${c.services.map((x) => esc(SERV[x] || x)).join(', ')}</td><td>${c.niveau === 'liaison_minimale' ? 'Liaison minimale' : 'Référence'}</td><td class="note">${esc(String(c.debut).slice(0, 10))} → ${c.fin ? esc(String(c.fin).slice(0, 10)) : '—'}</td><td>${esc(c.statut)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Aucune convention : chaque établissement fonctionne seul.</p>'}
+    <div class="ligne"><input id="nw-c-id" type="number" min="1" placeholder="N° (modifier)" style="max-width:120px"><input id="nw-c-etab" maxlength="40" placeholder="Code établissement" style="max-width:170px">
+      <input id="nw-c-pe" maxlength="40" placeholder="Partenaire : code établissement" style="max-width:220px"><input id="nw-c-po" maxlength="40" placeholder="ou code organisation" style="max-width:170px"></div>
+    <div class="ligne">${Object.entries(SERV).map(([k, l]) => `<label class="case"><input type="checkbox" data-nw-serv="${k}"> ${l}</label>`).join('')}</div>
+    <div class="ligne"><select id="nw-c-niveau"><option value="reference">Référence seulement</option><option value="liaison_minimale">Liaison minimale</option></select>
+      <input id="nw-c-fin" type="date" aria-label="Fin (facultatif)"><select id="nw-c-statut"><option value="active">Active</option><option value="suspendue">Suspendue</option><option value="terminee">Terminée</option></select>
+      <button class="btn pri" type="button" id="nw-convention">Enregistrer la convention</button></div>`;
+  if (etat.networkOuvert) zone.open = true;
+  zone.addEventListener('toggle', () => { etat.networkOuvert = zone.open; });
+  const recharger = () => { zone.remove(); blocNetwork(v, envs); };
+  $('#nw-env', zone).onchange = (e) => { etat.envNetwork = e.target.value; recharger(); };
+  const val = (id) => $(id, zone).value.trim();
+  $('#nw-creer', zone).onclick = (ev) => agir(ev.currentTarget, async () => { await api('POST', '/reseaux-coordination', { environnement: env, code: val('#nw-code'), nom: val('#nw-nom'), type: val('#nw-type') }); recharger(); }, 'Réseau enregistré.');
+  $('#nw-membre', zone).onclick = (ev) => agir(ev.currentTarget, async () => { await api('POST', '/reseaux-coordination/membres', { environnement: env, reseau_code: val('#nw-m-res'),
+    etablissement_code: val('#nw-m-etab') || undefined, organisation_code: val('#nw-m-org') || undefined, statut: val('#nw-m-statut') }); recharger(); }, 'Adhésion enregistrée.');
+  $('#nw-convention', zone).onclick = (ev) => agir(ev.currentTarget, async () => { await api('POST', '/reseaux-coordination/conventions', { environnement: env, id: Number(val('#nw-c-id')) || undefined,
+    etablissement_code: val('#nw-c-etab'), partenaire_etablissement_code: val('#nw-c-pe') || undefined, partenaire_organisation_code: val('#nw-c-po') || undefined,
+    services: [...zone.querySelectorAll('[data-nw-serv]:checked')].map((x) => x.dataset.nwServ), niveau: val('#nw-c-niveau'), fin: val('#nw-c-fin') || undefined, statut: val('#nw-c-statut') }); recharger(); }, 'Convention enregistrée.');
+}
 async function vueHopital(v) {
   const h = await api('GET', `/hopitaux/${etat.hopital}`);
   const d = h.distant;

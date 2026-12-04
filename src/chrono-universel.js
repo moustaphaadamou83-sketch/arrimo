@@ -166,7 +166,9 @@ async function universel(pool, u, etabId) {
     accueils_prets_t5_pct: taux(t5.accueils_prets_t5, t5.accueils_mesures), accueils_mesures: t5.accueils_mesures,
     prets_avant_arrivee_pct: taux(t5.prets_avant_arrivee, t5.arrivees_mesurees), arrivees_mesurees: t5.arrivees_mesurees, motifs_non_preparation: motifs };
   const compte = (l) => ({ total: l.length, rouge: l.filter((x) => x.niveau === 'rouge').length, orange: l.filter((x) => x.niveau === 'orange').length, gris: l.filter((x) => x.niveau === 'gris').length });
-  return { etablissement_id: etabId, genere_le: new Date(now).toISOString(), seuils_min: SC, seuils_etapes: entretien ? null : CS.seuilsDe(cfg),
+  // Continuité des soins (4 déc. 2026) : durées en cours tirées du journal d'événements (même moteur, lecture seule)
+  const continuite = entretien || e.type_etablissement !== 'chsld' ? null : await require('./continuite-vue').chronoEnCours(pool, etabId);
+  return { etablissement_id: etabId, genere_le: new Date(now).toISOString(), continuite, seuils_min: SC, seuils_etapes: entretien ? null : CS.seuilsDe(cfg),
     resume: { patients: compte(patients), capacites: compte(capacites), ambulances: compte(ambulances), alertes: compte(alertesItems) },
     patients, organisation, capacites, ambulances, alertes: alertesItems, alertes_resolues: resolues, previsions, qualite, performance_t5: performanceT5 };
 }

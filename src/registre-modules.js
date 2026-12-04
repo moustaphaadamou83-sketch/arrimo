@@ -100,6 +100,13 @@
         sm('admissions', 'c-admissions', 'Admissions', 'Admissions', { licence: 'residents' }),
         sm('proches', 'proches', 'Proches', 'Family & Caregivers', { licence: 'residents', routes: ['/chsld/proches'] }),
         sm('taches', 'c-taches', 'Personnel et tâches', 'Staff and tasks', { licence: 'taches' })] },
+      // Continuité des soins (cahier ultime du 4 déc. 2026) : fonctionne sans hôpital partenaire ; chaque sous-module s'active depuis SH
+      { id: 'soins', icone: 'heart-handshake', fr: 'Continuité des soins', en: 'Continuity of care', sous: [
+        sm('journee', 'c-journee', 'Ma journée', 'My day', { routes: ['/continuite/journee', '/continuite/tableau', '/continuite/residents'] }),
+        sm('parcours', 'c-parcours', 'Parcours hospitaliers', 'Hospital pathways', { licence: 'parcours_hospitaliers', routes: ['/continuite/parcours', '/continuite/passerelle'] }),
+        sm('interventions', 'c-interventions', 'Soins et interventions', 'Care and interventions', { licence: 'interventions', routes: ['/continuite/interventions', '/continuite/disponibilites'] }),
+        sm('incidents', 'c-incidents', 'Incidents', 'Incidents', { licence: 'incidents', routes: ['/continuite/incidents'] }),
+        sm('network', 'c-network', 'Arrimo Network', 'Arrimo Network', { licence: 'reseau_coordination', routes: ['/reseau/messages', '/reseau/identites'] })] },
       { id: 'bourse', icone: 'bed-double', fr: 'Bourse des places', en: 'Bed Availability', sous: [
         sm('bourse', 'bourse', 'Bourse des places', 'Bed Availability', { licence: 'bourse_places', routes: ['/bourse'] }),
         sm('places', 'c-chambres', 'Chambres et places', 'Rooms and beds', { licence: 'chambres' }),
@@ -204,22 +211,22 @@
       entretien: P('entretien', 'Entretien', 'Housekeeping', ['accueil', 'operations']),
     },
     hebergement: {
-      direction_coordination: P('admin_etab', 'Direction et coordination', 'Management and coordination', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']),
-      soignant: P('equipe_soins', 'Personnel soignant', 'Care staff', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      direction_coordination: P('admin_etab', 'Direction et coordination', 'Management and coordination', ['accueil', 'residents', 'soins', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau', 'administration']),
+      soignant: P('equipe_soins', 'Personnel soignant', 'Care staff', ['accueil', 'residents', 'soins', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
       entretien: P('entretien', 'Entretien', 'Housekeeping', ['accueil', 'operations']),
       // Profils métiers CHSLD / LTC (refonte du 2 déc. 2026) : mêmes rôles de base (droits des routes), modules visibles propres au métier.
       // Termes anglais de l'Ontario. Aucun profil n'ouvre d'accès clinique : le DSN reste réservé à la démonstration (CLAUDE.md).
-      direction_soins: P('admin_etab', 'Direction des soins', 'Director of Nursing Care', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau']),
-      medecin: P('equipe_soins', 'Médecin', 'Physician', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'agenda']),
-      infirmiere_praticienne: P('equipe_soins', 'Infirmière praticienne', 'Nurse Practitioner', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'agenda']),
-      infirmier: P('equipe_soins', 'Infirmier', 'Registered Nurse', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
-      infirmier_auxiliaire: P('equipe_soins', 'Infirmier auxiliaire', 'Registered Practical Nurse', ['accueil', 'residents', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
-      prepose: P('equipe_soins', 'Préposé aux bénéficiaires', 'Personal Support Worker', ['accueil', 'residents', 'operations', 'agenda']),
-      coordination_unite: P('coordonnateur', 'Coordonnateur d’unité', 'Unit coordinator', ['accueil', 'residents', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
-      admissions: P('coordonnateur', 'Responsable des admissions', 'Admissions coordinator', ['accueil', 'residents', 'bourse', 'mouvements', 'chrono', 'agenda']),
+      direction_soins: P('admin_etab', 'Direction des soins', 'Director of Nursing Care', ['accueil', 'residents', 'soins', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda', 'pilotage', 'reseau']),
+      medecin: P('equipe_soins', 'Médecin', 'Physician', ['accueil', 'residents', 'soins', 'mouvements', 'urgences', 'chrono', 'agenda']),
+      infirmiere_praticienne: P('equipe_soins', 'Infirmière praticienne', 'Nurse Practitioner', ['accueil', 'residents', 'soins', 'mouvements', 'urgences', 'chrono', 'agenda']),
+      infirmier: P('equipe_soins', 'Infirmier', 'Registered Nurse', ['accueil', 'residents', 'soins', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      infirmier_auxiliaire: P('equipe_soins', 'Infirmier auxiliaire', 'Registered Practical Nurse', ['accueil', 'residents', 'soins', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      prepose: P('equipe_soins', 'Préposé aux bénéficiaires', 'Personal Support Worker', ['accueil', 'residents', 'soins', 'operations', 'agenda']),
+      coordination_unite: P('coordonnateur', 'Coordonnateur d’unité', 'Unit coordinator', ['accueil', 'residents', 'soins', 'bourse', 'mouvements', 'urgences', 'chrono', 'operations', 'agenda']),
+      admissions: P('coordonnateur', 'Responsable des admissions', 'Admissions coordinator', ['accueil', 'residents', 'soins', 'bourse', 'mouvements', 'chrono', 'agenda']),
       reception: P('equipe_soins', 'Réception', 'Reception', ['accueil', 'residents', 'agenda']),
-      prevention_infections: P('equipe_soins', 'Prévention des infections', 'Infection prevention and control', ['accueil', 'residents', 'chrono', 'operations']),
-      administratif: P('coordonnateur', 'Personnel administratif', 'Administrative staff', ['accueil', 'residents', 'mouvements', 'agenda', 'pilotage']),
+      prevention_infections: P('equipe_soins', 'Prévention des infections', 'Infection prevention and control', ['accueil', 'residents', 'soins', 'chrono', 'operations']),
+      administratif: P('coordonnateur', 'Personnel administratif', 'Administrative staff', ['accueil', 'residents', 'soins', 'mouvements', 'agenda', 'pilotage']),
       maintenance: P('entretien', 'Maintenance', 'Maintenance', ['accueil', 'operations']),
     },
   };

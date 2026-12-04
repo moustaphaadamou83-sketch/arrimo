@@ -450,6 +450,9 @@ async function question(pool, utilisateur, etabId, q, fetchImpl, patientContexte
     require('./auth').exigerEtablissement(utilisateur, etabId);
     const terr = await require('./og-territoire').repondre(pool, { ...utilisateur, langue: L }, etabId, q, L).catch((e) => { if (e && e.statut) return null; throw e; });
     if (terr) return { ...terr, langue: L };
+    // Continuité des soins (4 déc. 2026) : hospitalisés, retours, interventions non confirmées, transports, relève, blocages ; sources affichées
+    const cont = await require('./continuite-vue').og(pool, { ...utilisateur, langue: L }, etabId, q, L);
+    if (cont) return { ...cont, langue: L };
   }
   // Entretien : OG répond sur les chambres, préparations et messages seulement (permissions minimales), jamais sur le reste
   if (utilisateur.role === 'entretien') {

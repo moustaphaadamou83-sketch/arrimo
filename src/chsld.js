@@ -695,6 +695,9 @@ async function preparerHospitalisation(pool, u, residentId, b) {
     versionAttendue(r, b.version);
     const ouverte = (await c.query(`SELECT numero FROM coordinations WHERE resident_id = $1 AND type = 'hospitalisation' AND statut IN ('preparee', 'envoyee', 'acceptee', 'en_cours')`, [r.id])).rows[0];
     if (ouverte) throw new ErreurHttp(409, 'hospitalisation_deja_ouverte', { numero: ouverte.numero });
+    // Un parcours hospitalier autonome déjà ouvert (hôpital hors Arrimo) : un seul parcours par résident, jamais deux dossiers parallèles
+    const autonome = (await c.query(`SELECT numero FROM parcours_hospitaliers WHERE resident_id = $1 AND statut = 'ouvert'`, [r.id]).catch(() => ({ rows: [] }))).rows[0];
+    if (autonome) throw new ErreurHttp(409, 'parcours_deja_ouvert', { numero: autonome.numero });
     if (!['present', 'absent'].includes(r.statut)) throw new ErreurHttp(409, 'resident_statut_incompatible');
     const evaluation = await require('./evaluations-fictives').aTransmettre(c, b.evaluation_id, e.id, r.reference);
     const co = (await c.query(`INSERT INTO coordinations (numero, type, resident_id, resident_ref, origine_id, destination_id, statut, motif_admin, lit_id, cree_par, cle_idempotence, urgence_declaree, service_souhaite_id, infos_operationnelles)
@@ -882,13 +885,20 @@ async function actionCoordination(pool, u, id, b) {
       await exigerChambrePrete(c, co.lit_id);
       const l = await changerEtat(c, pool, u.id, co.lit_id, 'occupe', { detail: `Arrivée de ${co.resident_ref} (${co.numero})` });
       // Le dossier suit le résident : identité, langue, accessibilité et contacts actifs ; la vérification de représentation est à refaire.
-      const nouveau = (await c.query(`INSERT INTO residents (etablissement_id, reference, prenom, nom, nom_usage, date_naissance, dossier_officiel, langue, telephone, courriel,
+      // Addendum Arrimo Network (4 déc. 2026) : jamais de doublon de dossier. Un dossier déjà ouvert pour la même personne dans le
+      // CHSLD d'accueil (préadmission, ancien séjour) est repris et relié ; sinon un nouveau dossier est créé et relié au dossier d'origine.
+      const existant = (await semblables(c, co.destination_id, { nom: r.nom, prenom: r.prenom, date_naissance: r.date_naissance, dossier_officiel: r.dossier_officiel }))
+        .find((x) => x.statut === 'preadmission' && x.date_naissance && String(new Date(x.date_naissance).toISOString()).slice(0, 10) === String(new Date(r.date_naissance).toISOString()).slice(0, 10));
+      const nouveau = existant
+        ? (await c.query(`UPDATE residents SET statut = 'present', lit_id = $2, admis_le = now(), version = version + 1, modifie_le = now() WHERE id = $1 RETURNING *`, [existant.id, l.id])).rows[0]
+        : (await c.query(`INSERT INTO residents (etablissement_id, reference, prenom, nom, nom_usage, date_naissance, dossier_officiel, langue, telephone, courriel,
           accessibilite, statut, lit_id, admis_le, cree_par)
         SELECT $2, reference, prenom, nom, nom_usage, date_naissance, dossier_officiel, langue, telephone, courriel, accessibilite, 'present', $3, now(), $4 FROM residents WHERE id = $1 RETURNING *`,
-      [r.id, co.destination_id, l.id, u.id])).rows[0];
-      await c.query(`INSERT INTO resident_contacts (resident_id, prenom, nom, relation, telephone, courriel, adresse, rang, principal, contact_urgence, proche_aidant, representant_legal, autorisations, disponibilites, langue)
+        [r.id, co.destination_id, l.id, u.id])).rows[0];
+      if (!existant) await c.query(`INSERT INTO resident_contacts (resident_id, prenom, nom, relation, telephone, courriel, adresse, rang, principal, contact_urgence, proche_aidant, representant_legal, autorisations, disponibilites, langue)
         SELECT $2, prenom, nom, relation, telephone, courriel, adresse, rang, principal, contact_urgence, proche_aidant, representant_legal, autorisations, disponibilites, langue
           FROM resident_contacts WHERE resident_id = $1 AND actif`, [r.id, nouveau.id]);
+      await c.query(`INSERT INTO identites_liens (resident_source_id, resident_cible_id, methode, confirme_par) VALUES ($1, $2, 'transfert', $3) ON CONFLICT DO NOTHING`, [r.id, nouveau.id, u.id]);
       await c.query(`UPDATE residents SET statut = 'transfere', version = version + 1, modifie_le = now() WHERE id = $1`, [r.id]);
       n = await maj('recue');
       await mouvement(c, nouveau, 'transfert_entrant', u, { vers: l.id, autre: co.origine_id, coordination: co.id, detail: `Arrivée confirmée (${co.numero})` });

@@ -97,6 +97,22 @@ const MODULES = [
     note: 'Parcours par rôle, capsules courtes, exercices et attestations', note_en: 'Role-based paths, short lessons, exercises and certificates' },
   { code: 'visites_confirmees', categorie: 'optionnel', types: ['chsld'], statut: 'disponible', drapeau: 'visites_confirmees', nom: 'Visites confirmées', nom_en: 'Confirmed visits',
     note: 'Visites prévues du CLSC ou du prestataire, arrivée et départ', note_en: 'Planned CLSC or provider visits, arrival and departure' },
+  // Continuité des soins (cahier ultime du 4 déc. 2026) : milieux de vie (CHSLD, RPA, RI, RTF, MDA… = types locaux du moteur d'hébergement).
+  // Actifs par défaut pour l'hébergement, désactivables un par un depuis SH (les données et historiques restent en base).
+  { code: 'parcours_hospitaliers', categorie: 'chsld', types: ['chsld'], statut: 'disponible', drapeau: 'parcours_hospitaliers', nom: 'Parcours hospitaliers et retours (autonome)', nom_en: 'Hospital pathways and returns (standalone)',
+    note: 'Fonctionne même si l’hôpital n’utilise pas Arrimo : informations sourcées, fiche de liaison, tableau de préparation du retour', dependances: ['residents'],
+    evenements: { sortants: ['TransferRequested', 'ResidentDeparted', 'HospitalArrivalConfirmed', 'HospitalAdmissionConfirmed', 'DischargeAnnounced', 'ReturnPreparationStarted', 'ResidentReturned', 'ServicesResumed', 'PathwayClosed'] } },
+  { code: 'interventions', categorie: 'chsld', types: ['chsld'], statut: 'disponible', drapeau: 'interventions', nom: 'Soins et interventions', nom_en: 'Care and interventions',
+    note: 'Interventions internes et externes, récurrentes, confirmations, motifs de non-réalisation, actes réservés', dependances: ['residents'],
+    evenements: { sortants: ['InterventionRequested', 'InterventionCompleted', 'InterventionNotDone'] } },
+  { code: 'coordination_externe', categorie: 'chsld', types: ['chsld'], statut: 'disponible', drapeau: 'coordination_externe', nom: 'Coordination externe (partenaires)', nom_en: 'External coordination (partners)',
+    note: 'Demandes aux CLSC, agences, médecins, pharmacies, laboratoires, transporteurs ; disponibilités déclarées ou confirmées', dependances: ['interventions'] },
+  { code: 'incidents', categorie: 'chsld', types: ['chsld'], statut: 'disponible', drapeau: 'incidents', nom: 'Incidents et suivi', nom_en: 'Incidents and follow-up',
+    note: 'Signalement rapide, responsable, actions, clôture ; ne remplace pas les registres réglementaires', evenements: { sortants: ['IncidentReported', 'IncidentClosed'] } },
+  { code: 'passerelle', categorie: 'chsld', types: ['chsld'], statut: 'disponible', drapeau: 'passerelle', nom: 'Arrimo Passerelle (partenaires non connectés)', nom_en: 'Arrimo Gateway (non-connected partners)',
+    note: 'Accès nominatif, temporaire, révocable et journalisé pour une demande précise', dependances: ['parcours_hospitaliers'] },
+  { code: 'reseau_coordination', categorie: 'optionnel', types: ['hopital', 'chsld'], statut: 'disponible', drapeau: 'reseau_coordination', nom: 'Arrimo Network (messagerie et réseaux)', nom_en: 'Arrimo Network (messaging and networks)',
+    note: 'Messagerie interétablissements sous convention, annuaire régional, réconciliation des identités' },
   { code: 'eviter_transferts', categorie: 'optionnel', types: ['chsld'], statut: 'disponible', drapeau: 'eviter_transferts', nom: 'Secours 911 · préparation de l’intervention', nom_en: '911 emergency · call-out preparation',
     note: 'Liste de l’établissement et alternatives, dans Urgences → Secours 911 ; jamais une condition à l’appel au 911', note_en: 'Facility checklist and alternatives, in Emergency → 911 emergency; never a condition for calling 911' },
 ];

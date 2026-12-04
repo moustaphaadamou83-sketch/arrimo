@@ -16,6 +16,9 @@ const DEFAUTS = {
   nettoyage: { delai_nettoyage_min: 60, types_intervention: TYPES_INTERVENTION },
   // OG Voix (3 déc. 2026) : règles de l'établissement ; chaque personne personnalise dans ces limites
   og_voix: { frequence_defaut_min: 5, roles: ['gestionnaire', 'admin_etab', 'coordonnateur', 'equipe_soins', 'entretien'], annonces: true },
+  // Continuité (4 déc. 2026) : seuils INDICATIFS de Vigilance et de Chrono, à valider avec les équipes ; jamais un seuil clinique universel
+  continuite: { arrivee_confirmation_h: 2, information_ancienne_h: 24, reponse_externe_h: 4, confirmation_intervention_h: 24, retour_preparation_h: 24,
+    intervention_retard_h: 2, escalade_tache_h: 2 },
 };
 async function lireParametres(db, etabId, module) {
   const r = (await db.query('SELECT valeurs FROM parametres_modules WHERE etablissement_id = $1 AND module = $2', [etabId, module]).catch(() => ({ rows: [] }))).rows[0];
@@ -40,6 +43,9 @@ async function enregistrerParametres(pool, u, module, b = {}) {
     const ROLES_OGV = ['gestionnaire', 'admin_etab', 'coordonnateur', 'equipe_soins', 'entretien'];
     const roles = Array.isArray(v.roles) ? [...new Set(v.roles.filter((x) => ROLES_OGV.includes(x)))] : [];
     val = { frequence_defaut_min: entier(v.frequence_defaut_min, 1, 240, 'frequence_defaut_min'), roles, annonces: v.annonces !== false };
+  }
+  else if (module === 'continuite') {
+    val = Object.fromEntries(Object.keys(DEFAUTS.continuite).map((k) => [k, entier(v[k] ?? DEFAUTS.continuite[k], 1, 720, k)]));
   }
   else {
     const types = Array.isArray(v.types_intervention) ? [...new Set(v.types_intervention.filter((x) => TYPES_INTERVENTION.includes(x)))] : [];
@@ -99,8 +105,10 @@ async function preparerReleve(db, etabId) {
   const nettoyages = (await db.query(`SELECT code FROM lits WHERE etablissement_id = $1 AND etat = 'nettoyage' AND actif ORDER BY etat_depuis`, [etabId])).rows.map((x) => x.code);
   const alertes = (await db.query(`SELECT id, type, niveau, statut, responsable_role, echeance FROM suivis_alertes WHERE etablissement_id = $1 AND statut IN ('ouverte', 'accusee', 'en_action', 'levee')
       ORDER BY (niveau = 'eleve') DESC, cree_le`, [etabId])).rows.map((x) => ({ ...x, id: Number(x.id) }));
+  // Continuité (4 déc. 2026) : situations en cours, absents, retours, demandes externes, interventions à vérifier, incidents — références seulement
+  const continuite = await require('./continuite-vue').sectionReleve(db, etabId).catch(() => null);
   return { taches: taches.map(({ id, type, statut, echeance, assigne_role, en_retard, lieu }) => ({ id, type, statut, echeance, assigne_role, en_retard: !!en_retard, lieu })),
-    nettoyages, alertes,
+    nettoyages, alertes, continuite,
     compteurs: { taches: taches.length, en_retard: taches.filter((x) => x.en_retard).length, nettoyages: nettoyages.length, alertes: alertes.length,
       alertes_elevees: alertes.filter((x) => x.niveau === 'eleve').length, resolutions_a_confirmer: alertes.filter((x) => x.statut === 'levee').length } };
 }
@@ -162,6 +170,16 @@ async function notifierRetards(pool) {
   const r = (await pool.query(`UPDATE taches_etab SET retard_notifie_le = now() WHERE statut IN ('a_faire', 'en_cours') AND echeance < now() AND retard_notifie_le IS NULL
     RETURNING id, etablissement_id, titre`)).rows;
   for (const t of r) await require('./services').notifier(pool, t.etablissement_id, null, 'tache_en_retard', { titre: String(t.titre).replace(/\s*[RP]-\d{4,6}/g, '') }).catch(() => {});
+  // Escalade des retards (4 déc. 2026) : au-delà du seuil réglable de l'établissement, une seule fois ; événement TaskOverdue (Chrono, Sillage)
+  const esc = (await pool.query(`SELECT t.id, t.etablissement_id, t.titre, t.resident_id FROM taches_etab t
+    LEFT JOIN parametres_modules p ON p.etablissement_id = t.etablissement_id AND p.module = 'continuite'
+    WHERE t.statut IN ('a_faire', 'en_cours') AND t.escalade_le IS NULL AND t.echeance < now() - make_interval(hours => COALESCE((p.valeurs->>'escalade_tache_h')::int, 2))`)).rows;
+  for (const t of esc) {
+    const ok = (await pool.query('UPDATE taches_etab SET escalade_le = now() WHERE id = $1 AND escalade_le IS NULL RETURNING id', [t.id])).rowCount;
+    if (!ok) continue;
+    await require('./services').notifier(pool, t.etablissement_id, null, 'continuite_tache_escalade', { titre: String(t.titre).replace(/\s*[RP]-\d{4,6}/g, '') }).catch(() => {});
+    await require('./evenements-metier').emettre(pool, { type: 'TaskOverdue', objet: 'tache', objet_id: t.id, etablissement_id: t.etablissement_id, resident_id: t.resident_id, discriminant: 'escalade', charge: { tache: t.id } }).catch(() => {});
+  }
   return r.length;
 }
 module.exports = { releve, transmettreReleve, accuserReleve, notifierRetards, miennes, attribuer, parametres, enregistrerParametres, lireParametres };

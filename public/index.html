@@ -177,6 +177,11 @@
       <button role="tab" data-type="chsld" data-v="mouvements" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-arrow-right-left"/></svg><span data-i18n="onglets.mouvements"></span></button>
       <button role="tab" data-type="chsld" data-module="hospitalisations" data-v="c-mouvements" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-ambulance"/></svg><span data-i18n="chsld.nav.mouvements"></span></button>
       <button role="tab" data-type="chsld" data-module="hospitalisations" data-v="continuite" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-arrow-right-left"/></svg><span data-i18n="onglets.continuite"></span></button>
+      <button role="tab" data-type="chsld" data-v="c-journee" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-list-checks"/></svg><span data-i18n="onglets.c-journee"></span></button>
+      <button role="tab" data-type="chsld" data-module="parcours_hospitaliers" data-v="c-parcours" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-hospital"/></svg><span data-i18n="onglets.c-parcours"></span></button>
+      <button role="tab" data-type="chsld" data-module="interventions" data-v="c-interventions" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-stethoscope"/></svg><span data-i18n="onglets.c-interventions"></span></button>
+      <button role="tab" data-type="chsld" data-module="incidents" data-v="c-incidents" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-triangle-alert"/></svg><span data-i18n="onglets.c-incidents"></span></button>
+      <button role="tab" data-type="chsld" data-module-optionnel="reseau_coordination" data-v="c-network" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-network"/></svg><span data-i18n="onglets.c-network"></span></button>
       <button role="tab" data-type="chsld" data-module-optionnel="transport_ambulancier" data-v="c-urgences" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-ambulance"/></svg><span data-i18n="chsld.nav.urgences"></span></button>
       <button role="tab" data-type="chsld" data-module-optionnel="mode_crise" data-v="crise" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-siren"/></svg><span data-i18n="onglets.crise"></span></button>
       <button role="tab" data-type="chsld" data-module-optionnel="visites_confirmees" data-v="visites" aria-selected="false" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-clock"/></svg><span data-i18n="onglets.visites"></span></button>
@@ -255,6 +260,11 @@
     <section id="v-c-mouvements" hidden></section>
     <section id="v-c-urgences" hidden></section>
     <section id="v-c-indicateurs" hidden></section>
+    <section id="v-c-journee" hidden></section>
+    <section id="v-c-parcours" hidden></section>
+    <section id="v-c-interventions" hidden></section>
+    <section id="v-c-incidents" hidden></section>
+    <section id="v-c-network" hidden></section>
   </main>
   <footer class="pied"><nav class="liens-legaux"><a href="/confidentialite" data-i18n="pied.confidentialite">Confidentialité</a> · <a href="/conditions" data-i18n="pied.conditions">Conditions d’utilisation</a></nav></footer>
  </div>
@@ -305,6 +315,7 @@
 <script src="dispo-chambres.js"></script>
 <script src="accueil.js"></script>
 <script src="mes-taches.js"></script>
+<script src="soins.js"></script>
 <script src="entretien.js"></script>
 <script src="og-proactif.js"></script>
 <script src="messagerie.js"></script>

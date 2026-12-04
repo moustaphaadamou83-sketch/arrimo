@@ -119,6 +119,10 @@
     const c = r.maintenant.compteurs; const d = r.derniere; const h = (x) => new Date(x).toLocaleTimeString(L() === 'en' ? 'en-CA' : 'fr-CA', { hour: '2-digit', minute: '2-digit' });
     zone.innerHTML = `<section class="panneau-c"><h3>${T('releve')}</h3><p class="note">${T('releve_intro')}</p>
       <p>${T('releve_cpt', { t: c.taches, r: c.en_retard, n: c.nettoyages, a: c.alertes, e: c.alertes_elevees })}</p>
+      ${r.maintenant.continuite ? (() => { const k = r.maintenant.continuite.compteurs; const en = L() === 'en';
+        const l = en ? [['situations', 'pathways in progress'], ['absents', 'residents away'], ['retours', 'planned returns'], ['demandes_externes', 'pending external requests'], ['interventions_a_verifier', 'interventions to check'], ['incidents', 'incidents to follow']]
+          : [['situations', 'parcours en cours'], ['absents', 'résidents absents'], ['retours', 'retours prévus'], ['demandes_externes', 'demandes externes en attente'], ['interventions_a_verifier', 'interventions à vérifier'], ['incidents', 'incidents à suivre']];
+        return `<p class="note">${l.map(([x, t]) => `${k[x]} ${t}`).join(' · ')}</p>`; })() : ''}
       <div class="ligne"><label class="lbl" for="mt-quart">${T('releve_quart')}</label><select id="mt-quart">${['jour', 'soir', 'nuit'].map((q) => `<option value="${q}">${T(`q_${q}`)}</option>`).join('')}</select>
         <button class="btn" id="mt-releve-go" type="button">${T('releve_transmettre')}</button></div>
       ${d ? `<p class="note">${T('releve_derniere', { q: T(`q_${d.quart}`), par: d.transmis_par_nom, h: h(d.transmis_le) })} · ${d.accuse_le ? T('releve_accusee', { par: d.accuse_par_nom, h: h(d.accuse_le) }) : T('releve_non_accusee')}</p>

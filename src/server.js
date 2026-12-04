@@ -46,6 +46,8 @@ const minutesEnMs = (v, defaut) => Math.min(Math.max(Number(v) || defaut, 0.05) 
 setInterval(() => require('./suivi-alertes').tourner(pool).catch((e) => console.error('Suivi des alertes :', e.code || e.name)), minutesEnMs(process.env.SUIVI_ALERTES_MINUTES, 2)).unref();
 setInterval(() => require('./prealertes-transport').veiller(pool).catch((e) => console.error('Préalertes transport :', e.code || e.name)), 60000).unref();
 setInterval(() => require('./chrono').notifierAttentes(pool).catch((e) => console.error('Alertes Chrono :', e.code || e.name)), 60000).unref();
+// Événements métier (4 déc. 2026) : reprise des consommateurs secondaires en échec (notifications, signal en direct) — aucune action perdue
+setInterval(() => require('./evenements-metier').reprendre(pool).catch((e) => console.error('Événements métier, reprise :', e.code || e.name)), 2 * 60000).unref();
 setInterval(() => require('./taches').notifierRetards(pool).catch((e) => console.error('Tâches en retard :', e.code || e.name)), 15 * 60000).unref();
 setInterval(() => require('./chrono-regional').instantanes(pool).catch((e) => console.error('Instantanés régionaux :', e.code || e.name)), 60 * 60000).unref();
 setTimeout(() => require('./chrono-regional').instantanes(pool).catch(() => {}), 90000).unref();

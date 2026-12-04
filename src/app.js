@@ -78,6 +78,8 @@ function creerApp(pool, options = {}) {
   app.get(['/confidentialite', '/conditions', '/privacy', '/terms'], (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'legal.html')));
   // Urgences en direct, page publique (20 nov. 2026) : DÉMONSTRATION SEULEMENT (décision 4 de Moustafa : accord des urgences et avis juridique d'abord)
   app.get('/bourse-invite', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'bourse-invite.html')));
+  // Arrimo Passerelle (4 déc. 2026) : page d'un partenaire non connecté ; le jeton reste dans le fragment (#), jamais dans l'adresse envoyée
+  app.get('/passerelle', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'passerelle.html')));
   app.get(['/urgences', '/emergencies'], (req, res) => (require('./urgences-direct').publicActif()
     ? res.sendFile(path.join(__dirname, '..', 'public', 'urgences-direct.html')) : res.status(404).send('Not found')));
 
@@ -140,6 +142,9 @@ function creerApp(pool, options = {}) {
   // Bourse des places, accès invité (20 nov. 2026) : jeton nominatif dans l'en-tête X-Invitation, limité à la bourse et à l'envoi d'une demande
   api.get('/invite/bourse', route((req) => require('./bourse').placesInvite(pool, req.get('x-invitation'), req.query)));
   api.post('/invite/bourse/demandes', route((req) => require('./bourse').demandeInvite(pool, req.get('x-invitation'), req.body)));
+  // Arrimo Passerelle : accès nominatif, temporaire, révocable ; jeton dans l'en-tête X-Passerelle et code à 6 chiffres (jamais dans l'adresse)
+  api.post('/passerelle/ouvrir', route((req) => require('./passerelle').ouvrir(pool, req.get('x-passerelle'), req.body, req.ip)));
+  api.post('/passerelle/repondre', route((req) => require('./passerelle').repondre(pool, req.get('x-passerelle'), req.body, req.ip)));
 
   /* ---------- informations publiques : serveur de démonstration, champs des pages légales ---------- */
   const CHAMPS_LEGAUX = ['entite', 'adresse', 'responsable', 'contact', 'duree_comptes', 'duree_journaux', 'duree_references', 'hebergeur', 'entente'];
@@ -385,8 +390,10 @@ function creerApp(pool, options = {}) {
   // Intervenant d'un prestataire (21 nov. 2026) : ses visites seulement
   api.use((req, res, next) => {
     if (req.utilisateur.role !== 'intervenant') return next();
-    const ok = (req.method === 'GET' && ['/moi', '/visites', '/visites/rapport', '/visites/rapport.csv'].includes(req.path)) || req.path.startsWith('/moi/')
-      || (req.method === 'POST' && (req.path === '/deconnexion' || /^\/visites\/\d+\/pointer$/.test(req.path)));
+    const ok = (req.method === 'GET' && ['/moi', '/visites', '/visites/rapport', '/visites/rapport.csv', '/partenaire/interventions', '/reseau/messages'].includes(req.path)) || req.path.startsWith('/moi/')
+      || (req.method === 'GET' && /^\/continuite\/interventions\/\d+$/.test(req.path))
+      || (req.method === 'POST' && (req.path === '/deconnexion' || /^\/visites\/\d+\/pointer$/.test(req.path) || /^\/continuite\/interventions\/\d+\/action$/.test(req.path)
+        || req.path === '/reseau/messages' || /^\/reseau\/messages\/\d+\/lu$/.test(req.path)));
     return ok ? next() : next(new ErreurHttp(403, 'role_intervenant'));
   });
   // Direction régionale (lot 0, 19 nov. 2026) : lecture de sa région seulement, jamais les lits, patients ni résidents
@@ -767,6 +774,48 @@ function creerApp(pool, options = {}) {
   api.get('/chsld/taches', route((req) => ch.listeTaches(pool, req.utilisateur, E(req), { toutes: req.query.toutes === '1' })));
   api.post('/chsld/taches', route((req) => ch.creerTache(pool, req.utilisateur, req.body)));
   api.post('/chsld/taches/:id/statut', route((req) => ch.statutTache(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
+  /* ---------- Continuité des soins (cahier ultime du 4 déc. 2026) et Arrimo Network (addendum) ---------- */
+  const PA = require('./parcours-autonomes'); const IV = require('./interventions'); const IC = require('./incidents'); const CV = require('./continuite-vue');
+  const PS = require('./passerelle'); const RC = require('./reseau-coordination');
+  const sansInterne = (b) => { const { _passerelle, ...reste } = b || {}; return reste; };   // champ interne : jamais accepté depuis une session
+  api.get('/continuite/residents', route((req) => CV.residents(pool, req.utilisateur, req.query)));
+  api.get('/continuite/residents/:id', route((req) => CV.resident360(pool, req.utilisateur, req.params.id)));
+  api.get('/continuite/journee', route((req) => CV.journee(pool, req.utilisateur, req.query)));
+  api.get('/continuite/tableau', route((req) => CV.tableau(pool, req.utilisateur, req.query)));
+  api.get('/continuite/groupe', route((req) => CV.groupe(pool, req.utilisateur, req.query)));
+  api.get('/continuite/chrono', route((req) => CV.chrono(pool, req.utilisateur, { etablissement_id: req.query.etablissement_id, jours: req.query.jours })));
+  api.get('/continuite/valeur', route((req) => CV.valeur(pool, req.utilisateur, req.query)));
+  api.get('/continuite/evenements/reconciliation', route(async (req) => { await require('./continuite-commun').etabMilieu(pool, req.utilisateur, req.query.etablissement_id, { roles: ['coordonnateur', 'admin_etab', 'gestionnaire'] });
+    return { a_reconcilier: await require('./evenements-metier').aReconcilier(pool, Number(req.query.etablissement_id)) }; }));
+  api.get('/continuite/parcours', route((req) => PA.liste(pool, req.utilisateur, req.query)));
+  api.post('/continuite/parcours', route((req) => PA.ouvrir(pool, req.utilisateur, sansInterne(req.body))));
+  api.post('/continuite/parcours/retour-imprevu', route((req) => PA.retourImprevu(pool, req.utilisateur, sansInterne(req.body))));
+  api.get('/continuite/parcours/:id', route((req) => PA.fiche(pool, req.utilisateur, req.params.id)));
+  api.get('/continuite/parcours/:id/fiche-liaison', route((req) => PA.ficheLiaison(pool, req.utilisateur, req.params.id)));
+  api.post('/continuite/parcours/:id/etape', route((req) => PA.avancer(pool, req.utilisateur, req.params.id, sansInterne(req.body))));
+  api.post('/continuite/parcours/:id/informations', route((req) => PA.informer(pool, req.utilisateur, req.params.id, sansInterne(req.body))));
+  api.put('/continuite/parcours/:id/preparation/:code', route((req) => PA.majPreparation(pool, req.utilisateur, req.params.id, req.params.code, req.body)));
+  api.post('/continuite/passerelle', route((req) => PS.creer(pool, req.utilisateur, req.body)));
+  api.post('/continuite/passerelle/:id/revoquer', route((req) => PS.revoquer(pool, req.utilisateur, req.params.id)));
+  api.get('/continuite/passerelle/:id', route((req) => PS.journalAcces(pool, req.utilisateur, req.params.id)));
+  api.get('/continuite/interventions', route((req) => IV.liste(pool, req.utilisateur, req.query)));
+  api.post('/continuite/interventions', route((req) => IV.creer(pool, req.utilisateur, req.body)));
+  api.post('/continuite/interventions/affecter', route((req) => IV.affecter(pool, req.utilisateur, req.body)));
+  api.get('/continuite/interventions/:id', route((req) => IV.detail(pool, req.utilisateur, req.params.id)));
+  api.post('/continuite/interventions/:id/action', route((req) => IV.agir(pool, req.utilisateur, req.params.id, req.body)));
+  api.get('/partenaire/interventions', route((req) => IV.partenaire(pool, req.utilisateur, req.query)));
+  api.get('/continuite/disponibilites', route((req) => IV.disponibilites(pool, req.utilisateur, req.query)));
+  api.post('/continuite/disponibilites', route((req) => IV.declarerDisponibilite(pool, req.utilisateur, req.body)));
+  api.post('/continuite/disponibilites/:id/confirmer', route((req) => IV.confirmerDisponibilite(pool, req.utilisateur, req.params.id)));
+  api.get('/continuite/incidents', route((req) => IC.liste(pool, req.utilisateur, req.query)));
+  api.post('/continuite/incidents', route((req) => IC.signaler(pool, req.utilisateur, req.body)));
+  api.post('/continuite/incidents/:id/action', route((req) => IC.agir(pool, req.utilisateur, req.params.id, req.body)));
+  api.get('/reseau/annuaire', route((req) => RC.annuaire(pool, req.utilisateur, req.query)));
+  api.get('/reseau/messages', route((req) => RC.messages(pool, req.utilisateur, req.query)));
+  api.post('/reseau/messages', route((req) => RC.envoyerMessage(pool, req.utilisateur, req.body)));
+  api.post('/reseau/messages/:id/lu', route((req) => RC.lireMessage(pool, req.utilisateur, req.params.id, req.body)));
+  api.get('/reseau/identites/:id', route((req) => RC.rapprocher(pool, req.utilisateur, req.params.id)));
+  api.post('/reseau/identites/lier', route((req) => RC.lierIdentites(pool, req.utilisateur, req.body)));
   api.post('/chsld/communications/:id/statut', route((req) => ch.statutCommunication(pool, req.utilisateur, entier(req.params.id, 'id'), req.body)));
   // Coordinations entre établissements (hôpitaux et CHSLD) : chacun ne voit et n'agit que de son côté
   /* ---------- Liaison Établissements : demandes de transport (établissement ↔ ambulance), cahier 3 ---------- */
