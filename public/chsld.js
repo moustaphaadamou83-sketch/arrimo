@@ -467,12 +467,13 @@
     v.innerHTML = `<div class="entete"><div><h2>${C('chambres.titre')}</h2><p>${C('chambres.intro')}</p></div></div>
       <div class="ch-legende">${['libre', 'reserve', 'occupe', 'conservee', 'nettoyage', 'indispo'].map((k) => `${pastille(k, t(`chsld.chambres.${k}`))} <b class="num">${places.filter((p) => cle(p) === k).length}</b>`).join(' ')}</div>
       ${unites.map((u) => { const ps = places.filter((p) => p.unite === u); return `<h3 class="titre-section">${esc(u)} <span class="note">${esc(ps[0].type_unite)}</span></h3>
-        <div class="ch-places">${ps.map((p) => `<div class="ch-place ch-p-${cle(p)}"><div class="ch-place-tete"><b class="num">${esc(p.code)}</b>${pastille(cle(p), t(`chsld.chambres.${cle(p)}`))}${ent(p)}</div>
+        <div class="ch-places">${ps.map((p) => `<div class="ch-place ch-p-${cle(p)}${p.confirme && cle(p) === 'libre' ? ' lit-confirme' : ''}" data-lit-id="${p.id}"><div class="ch-place-tete"><b class="num">${esc(p.code)}</b>${pastille(cle(p), t(`chsld.chambres.${cle(p)}`))}${ent(p)}</div>
           <div class="note">${C('residents.chambre')} ${esc(p.chambre)}${p.type_chambre ? ` · ${esc(p.type_chambre)}` : ''} · ${C('chambres.depuis', { duree: depuis(p.etat_depuis) })}</div>
           ${p.resident_ref ? `<div>${p.resident_nom ? `<button class="lien" data-res="${p.resident_id}">${esc(p.resident_nom)}</button> ` : ''}<span class="note num">${esc(p.resident_ref)}</span></div>` : ''}
-          ${gerer() && p.etat === 'libre' ? `<div class="actions"><button class="btn" data-conf="${p.id}">${C('chambres.confirmer')}</button></div>` : ''}</div>`).join('')}</div>`; }).join('')}`;
+          ${p.etat === 'libre' && cle(p) === 'libre' ? window.ArrimoConfirmation.badge({ confirme: p.confirme, le: p.disponibilite_confirmee_le, par: p.confirme_par, jusqua: p.confirme_jusqua }) : ''}
+          ${gerer() && p.etat === 'libre' ? `<div class="actions"><button class="btn${p.confirme ? '' : ' pri'}" data-conf="${p.id}">${p.confirme ? window.ArrimoConfirmation.T('reconfirmer') : C('chambres.confirmer')}</button></div>` : ''}</div>`).join('')}</div>`; }).join('')}`;
     v.querySelectorAll('[data-res]').forEach((b) => { b.onclick = () => { etat.chResident = Number(b.dataset.res); allerA('c-residents'); }; });
-    v.querySelectorAll('[data-conf]').forEach((b) => { b.onclick = () => agir(b, () => api('POST', `/lits/${b.dataset.conf}/confirmer-disponibilite`), t('chsld.actions.ok')); });
+    v.querySelectorAll('[data-conf]').forEach((b) => { b.onclick = async () => { const id = b.dataset.conf; const r = await agir(b, () => api('POST', `/lits/${id}/confirmer-disponibilite`), t('chsld.actions.ok')); if (r) window.ArrimoConfirmation.surligner(id); }; });
     // Disponibilité par chambre (4 déc.) : lits libres, chambres entièrement ou partiellement libres, lesquelles
     window.ArrimoDispoChambres?.monter(v, places.map((p) => ({ id: p.id, code: p.code, etat: cle(p) === 'libre' ? 'libre' : p.etat, unite: p.unite, chambre: p.chambre, confirme: !!p.confirme })), v.querySelector('.ch-legende'));
     if (role() !== 'entretien') await panneauHebergement(v, places);

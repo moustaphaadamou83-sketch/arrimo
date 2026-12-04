@@ -1261,17 +1261,17 @@ async function vueLits() {
   const liste = etat.filtreUnite === '*' ? lits : lits.filter((l) => l.type_id === Number(etat.filtreUnite));
   const cols = ORDRE_ETATS.map((st) => {
     const items = liste.filter((l) => l.etat === st);
-    return `<div class="col e-${st}"><h3>${esc(t(`etats.${st}`))} <span class="num">${items.length}</span></h3>${items.map((l) => `<div class="fiche e-${st}">
+    return `<div class="col e-${st}"><h3>${esc(t(`etats.${st}`))} <span class="num">${items.length}</span></h3>${items.map((l) => `<div class="fiche e-${st}${l.etat === 'libre' && l.disponibilite_confirmation === 'capacite_confirmee' ? ' lit-confirme' : ''}" data-lit-id="${l.id}">
       <div class="t"><b>${esc(l.code)}</b><span class="note num duree-seule" data-depuis="${esc(l.etat_depuis)}" title="${esc(t('lits.depuis_titre'))}">${depuis(l.etat_depuis)}</span></div>
       <div class="note">${esc(t('lits.chambre', { unite: l.unite, ch: l.chambre }))}</div>
-      ${l.etat === 'libre' ? `<div class="note"><span class="badge">${esc(t(`reseau.confirmation_${l.disponibilite_confirmation}`))}</span>${l.disponibilite_confirmee_le ? ` · ${esc(heure(l.disponibilite_confirmee_le))}${l.disponibilite_confirmee_par ? ` · ${esc(l.disponibilite_confirmee_par)}` : ''} · ${esc(t('lits.confirmation_validite', { min: l.confirmation_lit_validite_min }))}` : ''}</div>` : ''}
+      ${l.etat === 'libre' ? window.ArrimoConfirmation.badge({ confirme: l.disponibilite_confirmation === 'capacite_confirmee', perimee: l.disponibilite_confirmation === 'capacite_perimee', le: l.disponibilite_confirmee_le, par: l.disponibilite_confirmee_par, jusqua: l.disponibilite_confirmee_le ? new Date(new Date(l.disponibilite_confirmee_le).getTime() + (l.confirmation_lit_validite_min || 60) * 60000).toISOString() : null }) : ''}
       ${l.patient_ref ? `<div class="note">${t('lits.patient', { ref: esc(l.patient_ref) })}${l.patient_nom_court ? ` · ${esc(l.patient_nom_court)}` : ''}${l.transfert_numero ? ` · ${esc(l.transfert_numero)}` : ''}</div>` : ''}
       ${libelleAge(l.groupe_age)}${attributs(l)}
       ${l.nsa_depuis ? `<div><span class="nsa-tag">${esc(t('lits.nsa_tag', { depuis: depuis(l.nsa_depuis), orient: l.nsa_orientation ? t(`orientations.${l.nsa_orientation}`) : '' }))}</span></div>` : ''}
       ${l.sortie_prevue ? `<div class="note">${esc(t('lits.conge', { statut: t(`conges.${l.conge_statut || 'prevu'}`).toLowerCase(), heure: heure(l.sortie_prevue) }))}</div>` : ''}
       ${l.motif_indispo ? `<div class="note">${esc(t('lits.motif', { motif: t(`motifs.${l.motif_indispo}`) }))}</div>` : ''}
       ${l.blocage_motif ? `<div class="alerte">${esc(l.blocage_motif)}</div>` : ''}
-      ${actif ? `<div class="actions">${ACTIONS[st].map(([a, p]) => (a === 'nsa' && l.nsa_depuis ? ['retirer_nsa', false] : [a, p])).map(([a, p]) => `<button class="btn${p ? ' pri' : ''}" data-lit="${l.id}" data-action="${a}" data-version="${l.version}" data-code="${esc(l.code)}">${esc(t(`actions_lit.${a}`))}</button>`).join('')}${l.etat === 'libre' && !estEntretien() ? `<button class="btn" data-confirmer-libre="${l.id}" data-code="${esc(l.code)}">${esc(t('reseau.confirmer_disponibilite'))}</button>` : ''}</div>` : ''}
+      ${actif ? `<div class="actions">${ACTIONS[st].map(([a, p]) => (a === 'nsa' && l.nsa_depuis ? ['retirer_nsa', false] : [a, p])).map(([a, p]) => `<button class="btn${p ? ' pri' : ''}" data-lit="${l.id}" data-action="${a}" data-version="${l.version}" data-code="${esc(l.code)}">${esc(t(`actions_lit.${a}`))}</button>`).join('')}${l.etat === 'libre' && !estEntretien() ? `<button class="btn${l.disponibilite_confirmation === 'capacite_confirmee' ? '' : ' pri'}" data-confirmer-libre="${l.id}" data-code="${esc(l.code)}">${esc(l.disponibilite_confirmation === 'capacite_confirmee' ? window.ArrimoConfirmation.T('reconfirmer') : t('reseau.confirmer_disponibilite'))}</button>` : ''}</div>` : ''}
     </div>`).join('') || `<div class="vide">${esc(t('lits.aucun'))}</div>`}</div>`;
   }).join('');
   const parUnite = structure.unites.map((u) => {
@@ -1300,8 +1300,8 @@ async function vueLits() {
   const gestion = v.querySelector('[data-structure-admin]');
   if (gestion) gestion.onclick = () => { etat.adminOnglet = 'structure'; allerA('admin'); };
   v.querySelectorAll('[data-u]').forEach((c) => { c.onclick = () => { etat.filtreUnite = c.dataset.u; rafraichir(); }; });
-  v.querySelectorAll('[data-confirmer-libre]').forEach((b) => { b.onclick = () => agir(b,
-    () => api('POST', `/lits/${b.dataset.confirmerLibre}/confirmer-disponibilite`), t('lits.confirmation_lit_ok', { code: b.dataset.code })); });
+  v.querySelectorAll('[data-confirmer-libre]').forEach((b) => { b.onclick = async () => { const id = b.dataset.confirmerLibre; const r = await agir(b,
+    () => api('POST', `/lits/${id}/confirmer-disponibilite`), t('lits.confirmation_lit_ok', { code: b.dataset.code })); if (r) window.ArrimoConfirmation?.surligner(id); }; });
   brancherActionsLit(v);
   // Cycle de disponibilité (cahier 15) : vue dérivée, l'état réel du lit est inchangé ; « prête » n'est pas « confirmée »
   api('GET', `/capacites/cycle?etablissement_id=${etat.ctx}`).then((cy) => {

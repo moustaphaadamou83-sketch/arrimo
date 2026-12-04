@@ -1182,12 +1182,12 @@ async function statutCommunication(pool, u, id, b) {
 /* ------------------------------------------------------------------ places et indicateurs */
 async function places(pool, u, etabId) {
   const e = await etabChsld(pool, u, etabId, { roles: [...CONSULTER, 'entretien'] });
-  return (await pool.query(`SELECT l.id, l.code, l.etat, l.version, l.etat_depuis, l.disponibilite_confirmee_le, (l.etat = 'libre' AND l.disponibilite_confirmee_le >= now() - make_interval(mins => COALESCE(cfg.confirmation_lit_validite_min, 60))) AS confirme, ch.numero AS chambre, ch.type_chambre, un.nom AS unite, t.nom AS type_unite,
+  return (await pool.query(`SELECT l.id, l.code, l.etat, l.version, l.etat_depuis, l.disponibilite_confirmee_le, (l.etat = 'libre' AND l.disponibilite_confirmee_le >= now() - make_interval(mins => COALESCE(cfg.confirmation_lit_validite_min, 60))) AS confirme, CASE WHEN l.etat = 'libre' THEN l.disponibilite_confirmee_le + make_interval(mins => COALESCE(cfg.confirmation_lit_validite_min, 60)) END AS confirme_jusqua, cu.nom AS confirme_par, ch.numero AS chambre, ch.type_chambre, un.nom AS unite, t.nom AS type_unite,
       CASE WHEN $2 THEN r.id END AS resident_id, CASE WHEN $2 THEN r.reference END AS resident_ref, CASE WHEN $2 THEN r.prenom || ' ' || r.nom END AS resident_nom, r.statut AS resident_statut,
       ${OCCUPATION_SQL} AS occupation, COALESCE(l.entretien_statut, 'propre') AS entretien, l.entretien_le, ep.nom AS entretien_par, COALESCE(l.motif_indispo, l.blocage_motif) AS motif_blocage
     FROM lits l JOIN chambres ch ON ch.id = l.chambre_id JOIN unites un ON un.id = l.unite_id JOIN types_unite t ON t.id = l.type_id
     LEFT JOIN residents r ON r.lit_id = l.id AND r.statut NOT IN ('sorti', 'transfere') LEFT JOIN utilisateurs ep ON ep.id = l.entretien_par
-    JOIN etablissements et ON et.id = l.etablissement_id LEFT JOIN config_pays cfg ON cfg.id = et.config_id
+    JOIN etablissements et ON et.id = l.etablissement_id LEFT JOIN config_pays cfg ON cfg.id = et.config_id LEFT JOIN utilisateurs cu ON cu.id = l.disponibilite_confirmee_par
     WHERE l.etablissement_id = $1 AND l.actif ORDER BY un.nom, ch.numero, l.code`,
   [e.id, u.role !== 'entretien'])).rows;
 }

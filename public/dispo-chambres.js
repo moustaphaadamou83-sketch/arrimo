@@ -74,3 +74,35 @@
   }
   window.ArrimoDispoChambres = { calculer, html, monter };
 })();
+
+/* Confirmation de disponibilité visible sur la carte du lit (4 déc. 2026) : même rendu au CHSLD, en RPA et à l'hôpital.
+   Confirmée → badge vert « Disponibilité confirmée à HH:MM · par X · valable jusqu'à HH:MM », bordure verte, bouton « Reconfirmer » ;
+   expirée → badge orange ; jamais confirmée → « À confirmer ». La carte confirmée est surlignée un instant après le clic. */
+(() => {
+  const TXT = {
+    fr: { confirmee: 'Disponibilité confirmée à {h}', par: 'par {p}', jusqua: 'valable jusqu’à {h}', a_confirmer: 'Disponibilité à confirmer', perimee: 'Confirmation expirée : à reconfirmer', reconfirmer: 'Reconfirmer' },
+    en: { confirmee: 'Availability confirmed at {h}', par: 'by {p}', jusqua: 'valid until {h}', a_confirmer: 'Availability to confirm', perimee: 'Confirmation expired: confirm again', reconfirmer: 'Confirm again' },
+  };
+  const L = () => ((document.documentElement.lang || '').startsWith('en') ? 'en' : 'fr');
+  const T = (k, x = {}) => String(TXT[L()][k]).replace(/\{(\w+)\}/g, (m, y) => x[y] ?? m);
+  const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const h = (d) => { try { return new Date(d).toLocaleTimeString(L() === 'en' ? 'en-CA' : 'fr-CA', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  /** Heure, précédée du jour quand ce n'est pas aujourd'hui (« demain 03 h 47 », « 5 déc. 03 h 47 ») */
+  const hj = (d) => { const x = new Date(d); const auj = new Date(); const dem = new Date(Date.now() + 86400000);
+    const meme = (a, b) => a.toDateString() === b.toDateString();
+    if (meme(x, auj)) return h(d);
+    if (meme(x, dem)) return `${L() === 'en' ? 'tomorrow' : 'demain'} ${h(d)}`;
+    try { return `${x.toLocaleDateString(L() === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'short' })} ${h(d)}`; } catch { return h(d); } };
+  const ic = (n) => `<svg class="ic" aria-hidden="true" focusable="false"><use href="icones.svg#i-${n}"/></svg>`;
+  function badge(o) {
+    if (o.confirme && o.le) return `<div class="conf-lit conf-ok">${ic('check')}<span><b>${e(T('confirmee', { h: h(o.le) }))}</b>${o.par ? ` · ${e(T('par', { p: o.par }))}` : ''}${o.jusqua ? ` · ${e(T('jusqua', { h: hj(o.jusqua) }))}` : ''}</span></div>`;
+    if (o.perimee || (o.le && !o.confirme)) return `<div class="conf-lit conf-perimee"><span>${e(T('perimee'))}</span></div>`;
+    return `<div class="conf-lit conf-a-faire"><span>${e(T('a_confirmer'))}</span></div>`;
+  }
+  /** Surligne la carte du lit confirmé après le rafraîchissement de l'écran */
+  function surligner(id) {
+    const f = () => { const c = document.querySelector(`[data-lit-id="${CSS.escape(String(id))}"]`); if (!c) return; c.classList.remove('lit-vient-confirme'); void c.offsetWidth; c.classList.add('lit-vient-confirme'); c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+    requestAnimationFrame(f); setTimeout(f, 400);
+  }
+  window.ArrimoConfirmation = { badge, surligner, T };
+})();

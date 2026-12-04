@@ -1441,3 +1441,14 @@ label.case { display: inline-flex; align-items: center; gap: 6px; }
 .dc-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--bordure); border-left: 4px solid var(--succes); border-radius: var(--rayon); background: var(--carte); min-width: 0; }
 .dc-ch.dc-partielle { border-left-color: var(--attention); }
 .dc-lits { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Confirmation de disponibilité visible sur la carte (4 déc. 2026) */
+.conf-lit { display: flex; align-items: flex-start; gap: 6px; font-size: .86em; padding: 4px 8px; border-radius: var(--rayon); border: 1px solid var(--bordure); line-height: 1.35; }
+.conf-lit .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.conf-ok { background: var(--succes-fond, rgba(22, 163, 74, .10)); border-color: var(--succes); color: var(--succes-texte); }
+.conf-perimee { background: var(--attention-fond); border-color: var(--attention); color: var(--attention-texte); }
+.conf-a-faire { border-style: dashed; color: var(--texte-2, inherit); }
+.lit-confirme { border-color: var(--succes) !important; box-shadow: 0 0 0 1px var(--succes) inset; }
+.lit-vient-confirme { animation: lit-confirme-flash 1.6s ease-out 1; }
+@keyframes lit-confirme-flash { 0% { box-shadow: 0 0 0 4px var(--succes); } 100% { box-shadow: 0 0 0 1px var(--succes) inset; } }
+@media (prefers-reduced-motion: reduce) { .lit-vient-confirme { animation: none; } }
