@@ -7,12 +7,20 @@
       sans_jeton: 'Lien incomplet : ouvrez le lien complet reçu de l’établissement.', expire: 'Accès valable jusqu’au {h}', pour: 'Accès de {n} ({o})', infos: 'Informations', repondre: 'Répondre',
       contenu: 'Information (aucune donnée clinique)', heure: 'Heure réelle', retour: 'Retour prévu le', motif: 'Motif', date: 'Date prévue', envoyer: 'Envoyer', envoye: 'Réponse transmise à l’établissement.',
       liaison: 'Fiche de liaison', reponses: { arrivee_urgences: 'Arrivée aux urgences confirmée', hospitalisation: 'Hospitalisation confirmée', retour_annonce: 'Retour annoncé', information: 'Autre information',
-        accepter: 'Accepter', refuser: 'Refuser', planifier: 'Planifier', realiser: 'Réalisée', non_realiser: 'Non réalisée' }, aucune: 'Consultation seulement.', fermer: 'Fermez cette page quand vous avez terminé.' },
+        accepter: 'Accepter', refuser: 'Refuser', planifier: 'Planifier', realiser: 'Réalisée', non_realiser: 'Non réalisée' }, aucune: 'Consultation seulement.', fermer: 'Fermez cette page quand vous avez terminé.',
+      champs: { reference: 'Référence', langue: 'Langue', accessibilite: 'Accessibilité', chambre: 'Chambre', prenom: 'Prénom', nom: 'Nom', date_naissance: 'Date de naissance' },
+      etapes: { signale: 'Situation signalée', decision: 'Décision de transfert', fiche_liaison: 'Fiche de liaison', transport: 'Transport', depart: 'Départ', arrivee_urgences: 'Arrivée aux urgences', hospitalisation: 'Hospitalisation', suivi: 'Suivi', retour_annonce: 'Retour annoncé', retour_preparation: 'Préparation du retour', transport_retour: 'Transport de retour', arrivee_retour: 'Retour au milieu de vie', reprise_services: 'Reprise des services', cloture: 'Clôture' },
+      niveaux: { confirme: 'confirmé', declare: 'déclaré', previsionnel: 'prévisionnel', inconnu: 'inconnu' },
+      sources: { appel: 'appel', courriel: 'courriel', telecopie: 'télécopie', passerelle: 'Passerelle', arrimo: 'Arrimo', connect: 'Arrimo Connect', sur_place: 'sur place', autre: 'autre' } },
     en: { titre: 'Partner access', intro: 'Temporary access to a specific request, opened for you by a facility. Enter the code you received separately.', code: '6-digit code', ouvrir: 'Open',
       sans_jeton: 'Incomplete link: open the full link you received from the facility.', expire: 'Access valid until {h}', pour: 'Access for {n} ({o})', infos: 'Information', repondre: 'Respond',
       contenu: 'Information (no clinical data)', heure: 'Actual time', retour: 'Planned return', motif: 'Reason', date: 'Planned date', envoyer: 'Send', envoye: 'Response sent to the facility.',
       liaison: 'Liaison sheet', reponses: { arrivee_urgences: 'Arrival at ER confirmed', hospitalisation: 'Admission confirmed', retour_annonce: 'Return announced', information: 'Other information',
-        accepter: 'Accept', refuser: 'Decline', planifier: 'Schedule', realiser: 'Done', non_realiser: 'Not done' }, aucune: 'Read-only.', fermer: 'Close this page when you are done.' },
+        accepter: 'Accept', refuser: 'Decline', planifier: 'Schedule', realiser: 'Done', non_realiser: 'Not done' }, aucune: 'Read-only.', fermer: 'Close this page when you are done.',
+      champs: { reference: 'Reference', langue: 'Language', accessibilite: 'Accessibility', chambre: 'Room', prenom: 'First name', nom: 'Last name', date_naissance: 'Date of birth' },
+      etapes: { signale: 'Situation reported', decision: 'Transfer decision', fiche_liaison: 'Liaison sheet', transport: 'Transport', depart: 'Departure', arrivee_urgences: 'Arrived at ER', hospitalisation: 'Admitted', suivi: 'Follow-up', retour_annonce: 'Return announced', retour_preparation: 'Return preparation', transport_retour: 'Return transport', arrivee_retour: 'Back at the home', reprise_services: 'Services resumed', cloture: 'Closed' },
+      niveaux: { confirme: 'confirmed', declare: 'declared', previsionnel: 'forecast', inconnu: 'unknown' },
+      sources: { appel: 'call', courriel: 'email', telecopie: 'fax', passerelle: 'Gateway', arrimo: 'Arrimo', connect: 'Arrimo Connect', sur_place: 'on site', autre: 'other' } },
   };
   let L = (navigator.language || 'fr').startsWith('en') ? 'en' : 'fr';
   const T = (k, p = {}) => String(k.split('.').reduce((o, c) => o?.[c], TX[L]) ?? k).replace(/\{(\w+)\}/g, (_, n) => p[n] ?? '');
@@ -43,14 +51,14 @@
     const fl = d.fiche_liaison; const iv = d.intervention;
     $('#pa-corps').innerHTML = `<p class="note">${e(T('pour', { n: a.destinataire, o: a.organisation }))} · ${e(T('expire', { h: h(a.expire_le) }))}</p>
       <section class="panneau-c"><h2>${e(d.emetteur?.nom || '')}</h2>
-        ${d.parcours ? `<p><b>${e(d.parcours.numero)}</b> · ${e(d.parcours.etape)}${d.parcours.retour_prevu_le ? ` · ${e(T('retour'))} ${h(d.parcours.retour_prevu_le)}` : ''}</p>` : ''}
-        ${iv ? `<p><b>${e(iv.numero)}</b> · ${e(iv.titre)} · ${e(iv.statut)}${iv.prevue_le ? ` · ${h(iv.prevue_le)}` : ''}</p>${iv.consignes ? `<p>${e(iv.consignes)}</p>` : ''}` : ''}
-        ${fl ? `<h3>${e(T('liaison'))}</h3><ul>${Object.entries(fl.resident || {}).filter(([, x]) => x).map(([k, x]) => `<li>${e(k)} : ${e(String(x).slice(0, 60))}</li>`).join('')}</ul>
+        ${d.parcours ? `<p><b>${e(d.parcours.numero)}</b> · ${e(T(`etapes.${d.parcours.etape}`))}${d.parcours.retour_prevu_le ? ` · ${e(T('retour'))} ${h(d.parcours.retour_prevu_le)}` : ''}</p>` : ''}
+        ${iv ? `<p><b>${e(iv.numero)}</b> · ${e(iv.titre)} · ${e(iv.statut.replace(/_/g, ' '))}${iv.prevue_le ? ` · ${h(iv.prevue_le)}` : ''}</p>${iv.consignes ? `<p>${e(iv.consignes)}</p>` : ''}` : ''}
+        ${fl ? `<h3>${e(T('liaison'))}</h3><dl class="pa-fiche">${Object.entries(fl.resident || {}).filter(([, x]) => x != null && x !== '' && !(Array.isArray(x) && !x.length)).map(([k, x]) => `<dt>${e(T(`champs.${k}`))}</dt><dd>${e(k === 'date_naissance' ? String(x).slice(0, 10) : Array.isArray(x) ? x.join(', ') : String(x).slice(0, 60))}</dd>`).join('')}</dl>
           ${(fl.contacts || []).length ? `<ul>${fl.contacts.map((c) => `<li>${e([c.prenom, c.nom, c.relation, c.telephone].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : ''}
           <ul class="note">${(fl.avertissements || []).map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : ''}
-        ${(d.informations || []).length ? `<h3>${e(T('infos'))}</h3><ul>${d.informations.map((i) => `<li>${h(i.survenu_le)} · ${e(i.etape)} · ${e(i.niveau)} · ${e(i.source)}${i.contenu ? ` : ${e(i.contenu)}` : ''}</li>`).join('')}</ul>` : ''}</section>
-      <section class="panneau-c"><h3>${e(T('repondre'))}</h3>${d.reponses_possibles?.length ? `<form id="pa-r">
-        <select id="pa-rep">${d.reponses_possibles.map((r) => `<option value="${e(r)}">${e(T(`reponses.${r}`))}</option>`).join('')}</select>
+        ${(d.informations || []).length ? `<h3>${e(T('infos'))}</h3><ul>${d.informations.map((i) => `<li>${h(i.survenu_le)} · ${e(T(`etapes.${i.etape}`))} · <b>${e(T(`niveaux.${i.niveau}`))}</b> · ${e(T(`sources.${i.source}`))}${i.contenu ? ` : ${e(i.contenu)}` : ''}</li>`).join('')}</ul>` : ''}</section>
+      <section class="panneau-c"><h3>${e(T('repondre'))}</h3>${d.reponses_possibles?.length ? `<form id="pa-r" class="pa-form">
+        <select id="pa-rep" aria-label="${e(T('repondre'))}">${d.reponses_possibles.map((r) => `<option value="${e(r)}">${e(T(`reponses.${r}`))}</option>`).join('')}</select>
         <label class="lbl" for="pa-cont">${e(T('contenu'))}</label><textarea id="pa-cont" maxlength="500" rows="3"></textarea>
         <label class="lbl" for="pa-heure">${e(T('heure'))}</label><input id="pa-heure" type="datetime-local">
         <label class="lbl" for="pa-date">${e(d.parcours ? T('retour') : T('date'))}</label><input id="pa-date" type="datetime-local">

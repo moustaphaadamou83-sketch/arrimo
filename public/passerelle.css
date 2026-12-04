@@ -1,0 +1,5 @@
+.pa-form { display: flex; flex-direction: column; gap: 6px; max-width: 520px; }
+.pa-form textarea, .pa-form input, .pa-form select { width: 100%; box-sizing: border-box; }
+.pa-form button { align-self: flex-start; margin-top: 8px; }
+.pa-fiche { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+.pa-fiche dt { color: #64748B; } .pa-fiche dd { margin: 0; }

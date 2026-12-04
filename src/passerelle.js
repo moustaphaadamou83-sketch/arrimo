@@ -94,7 +94,8 @@ async function ouvrir(pool, jeton, b = {}, ip = null) {
     const liaison = await PA.ficheLiaison(pool, auteurPasserelle(a), p.id).catch(() => null);
     const infos = (await pool.query('SELECT etape, niveau, source, survenu_le FROM parcours_informations WHERE parcours_id = $1 ORDER BY survenu_le DESC, id DESC LIMIT 10', [p.id])).rows;
     return { ...base, objet: 'parcours', parcours: { numero: p.numero, etape: p.etape, statut: p.statut, retour_prevu_le: p.retour_prevu_le }, fiche_liaison: liaison, informations: infos,
-      reponses_possibles: a.droits.includes('repondre') && p.statut === 'ouvert' ? ['arrivee_urgences', 'hospitalisation', 'retour_annonce', 'information'] : [] };
+      reponses_possibles: a.droits.includes('repondre') && p.statut === 'ouvert'
+        ? ['arrivee_urgences', 'hospitalisation', 'retour_annonce'].filter((x) => PA.ETAPES.indexOf(x) > PA.ETAPES.indexOf(p.etape)).concat('information') : [] };
   }
   const i = (await pool.query('SELECT i.*, e.nom AS etablissement_nom, e.ville FROM interventions i JOIN etablissements e ON e.id = i.etablissement_id WHERE i.id = $1', [a.objet_id])).rows[0];
   const IV = require('./interventions');
