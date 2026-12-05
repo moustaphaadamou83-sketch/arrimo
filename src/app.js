@@ -128,7 +128,7 @@ function creerApp(pool, options = {}) {
     }).catch(next);
 
   /* ---------- connexion ---------- */
-  api.post('/connexion', route((req) => connexion(pool, req.body.email, req.body.mot_de_passe)));
+  api.post('/connexion', route((req) => connexion(pool, req.body.email, req.body.mot_de_passe, req.ip)));
   api.post('/connexion/2fa', route((req) => connexion2fa(pool, req.body.jeton, req.body.code)));
   api.post('/mot-de-passe/oubli', route((req) => motdepasse.demander(pool, req.body.email, req.langue)));
   api.post('/mot-de-passe/reinitialiser', route((req) => motdepasse.reinitialiser(pool, req.body.jeton, req.body.nouveau)));

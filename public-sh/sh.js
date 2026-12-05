@@ -251,6 +251,7 @@ async function afficherVue() {
     else if (etat.vue === 'calendrier') await vueCalendrier(v);
     else if (etat.vue === 'documents') await vueDocuments(v);
     else if (etat.vue === 'hebergement') await vueHebergement(v);
+    else if (etat.vue === 'integrations') await vueIntegrations(v);
     else if (etat.vue === 'rapports') await vueRapports(v);
     else if (etat.vue === 'hopitaux') { if (etat.hopital) { await vueHopital(v); await completerHopital(v, { id: etat.hopital, relie: true }); } else await vueHopitaux(v); }
     else if (etat.vue === 'journal') await vueJournal(v);
@@ -944,6 +945,28 @@ function brancherEditeurStructure(v,h){
 }
 
 /* ---------------- journal SH ---------------- */
+/* Console des intégrations : logiciels connectés, état, simulation ou réel, erreurs, versions ; jamais de secret. */
+const ETAT_INTEGRATION = { actif: 'Active', silencieux: 'Sans activité depuis 24 h', jamais_utilise: 'Jamais utilisée', erreurs: 'Erreurs (7 jours)', suspendu: 'Suspendue', desactive: 'Désactivée' };
+async function vueIntegrations(v) {
+  etat.envIntegrations = etat.envIntegrations || 'demo_abc';
+  const d = await api('GET', `/integrations?environnement=${encodeURIComponent(etat.envIntegrations)}`);
+  const ligne = (c) => `<tr><td><b>${esc(c.client || '—')}</b><div class="note">${esc(c.client_nom || '')}</div></td><td>${esc(c.nom)}</td>
+    <td>${esc(c.genre === 'connecteur' ? (c.portees || []).join(', ') : c.genre === 'connect' ? 'Arrimo Connect v1' : `Webhook · ${(c.portees || []).length} événement(s)`)}</td>
+    <td>${c.simule ? '<span class="badge">Simulation</span>' : '<span class="badge">Réel</span>'}</td>
+    <td>${esc(ETAT_INTEGRATION[c.etat] || c.etat)}</td><td class="num">${c.messages_7j ?? '—'}</td><td class="num">${c.erreurs_7j ?? '—'}</td><td class="num">${c.doublons_7j ?? '—'}</td>
+    <td class="note">${c.derniere_activite ? esc(quand(c.derniere_activite)) : '—'}</td></tr>`;
+  v.innerHTML = `<div class="entete"><div><h2>Intégrations</h2><p>Logiciels connectés à l’environnement choisi : état, simulation ou réel, volumes, erreurs et doublons écartés.
+    Aucune clé ni secret n’est affiché : ils sont hachés côté serveur et remis une seule fois au contact technique.</p></div>
+    <label>Environnement <select id="int-env">${(d.environnements || []).map((e) => `<option value="${esc(e.code)}"${e.code === etat.envIntegrations ? ' selected' : ''}>${esc(e.nom)}</option>`).join('')}</select></label></div>
+    ${d.versions ? `<p class="note">Versions d’API : ${Object.entries(d.versions).map(([k, x]) => `${esc(k)} ${esc(x)}`).join(' · ')}</p>` : ''}
+    <div class="tableau"><table><thead><tr><th>Client</th><th>Connexion</th><th>Portée</th><th>Nature</th><th>État</th><th>Messages 7 j</th><th>Erreurs / abandons</th><th>Doublons / en attente</th><th>Dernière activité</th></tr></thead>
+    <tbody>${(d.connexions || []).map(ligne).join('') || '<tr><td colspan="9" class="note">Aucune connexion.</td></tr>'}</tbody></table></div>
+    <h3>Journal technique (50 derniers messages reçus)</h3><div class="tableau"><table><thead><tr><th>Reçu</th><th>Connecteur</th><th>Événement</th><th>Statut</th><th>Identifiant</th><th>Détail</th></tr></thead>
+    <tbody>${(d.journal || []).map((j) => `<tr><td class="note">${esc(quand(j.recu_le))}</td><td>${esc(j.connecteur)}</td><td>${esc(j.evenement)}</td><td>${esc(j.statut)}</td><td class="note">${esc(j.identifiant)}</td><td class="note">${esc(j.detail)}</td></tr>`).join('') || '<tr><td colspan="6" class="note">Aucun message.</td></tr>'}</tbody></table></div>
+    <h3>Envois sortants en échec ou en attente</h3><div class="tableau"><table><thead><tr><th>Créé</th><th>Webhook</th><th>Événement</th><th>Statut</th><th>Tentatives</th><th>Dernière erreur</th></tr></thead>
+    <tbody>${(d.echecs_webhooks || []).map((j) => `<tr><td class="note">${esc(quand(j.cree_le))}</td><td>${esc(j.webhook)}</td><td>${esc(j.evenement)}</td><td>${esc(j.statut)}</td><td class="num">${j.tentatives}</td><td class="note">${esc(j.erreur)}</td></tr>`).join('') || '<tr><td colspan="6" class="note">Aucun.</td></tr>'}</tbody></table></div>`;
+  $('#int-env').onchange = (ev) => { etat.envIntegrations = ev.target.value; afficher(); };
+}
 async function vueJournal(v, avant) {
   const lignes = await api('GET', `/journal${avant ? `?avant=${avant}` : ''}`);
   const html = lignes.map((j) => `<tr><td class="note">${esc(quand(j.date))}</td><td>${esc(j.utilisateur || '—')}</td><td><b>${esc(j.action)}</b></td>

@@ -52,18 +52,26 @@ function verifier(motDePasse, stocke) {
 
 // Limite les tentatives de connexion : 8 échecs en 15 min bloquent l'adresse courriel 15 min
 const tentatives = new Map();
-function limiter(email) {
-  const t = tentatives.get(email);
-  if (t && t.bloqueJusqua > Date.now()) {
-    throw new ErreurHttp(429, 'trop_tentatives');
+// Audit du 5 déc. 2026 : limite aussi par adresse IP (30 échecs en 15 min, tous comptes confondus) contre l'essai d'un même mot de
+// passe sur de nombreux comptes ; la limite par courriel seule ne l'arrêtait pas.
+const SEUIL_IP = Number(process.env.CONNEXION_ECHECS_IP || 30);
+// Appels internes (même serveur : console SH, scripts de démonstration) : jamais limités par adresse ; les clients passent par Nginx (X-Forwarded-For)
+const ipLimitee = (ip) => (ip && !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip) ? ip : null);
+function limiter(email, ip = null) {
+  for (const [cle, seuil] of [[email, 8], ...(ip ? [[`ip:${ip}`, SEUIL_IP]] : [])]) {
+    const t = tentatives.get(cle);
+    if (t && t.bloqueJusqua > Date.now()) throw new ErreurHttp(429, 'trop_tentatives');
+    if (t && t.expireLe <= Date.now()) tentatives.delete(cle);
+    void seuil;
   }
-  if (t && t.expireLe <= Date.now()) tentatives.delete(email);
 }
-function noterEchec(email) {
-  const t = tentatives.get(email) || { n: 0, bloqueJusqua: 0, expireLe: Date.now() + 15 * 60000 };
-  t.n += 1;
-  if (t.n >= 8) { t.bloqueJusqua = Date.now() + 15 * 60000; t.n = 0; }
-  tentatives.set(email, t);
+function noterEchec(email, ip = null) {
+  for (const [cle, seuil] of [[email, 8], ...(ip ? [[`ip:${ip}`, SEUIL_IP]] : [])]) {
+    const t = tentatives.get(cle) || { n: 0, bloqueJusqua: 0, expireLe: Date.now() + 15 * 60000 };
+    t.n += 1;
+    if (t.n >= seuil) { t.bloqueJusqua = Date.now() + 15 * 60000; t.n = 0; }
+    tentatives.set(cle, t);
+  }
 }
 
 async function ouvrirSession(pool, utilisateurId) {
@@ -78,14 +86,15 @@ async function ouvrirSession(pool, utilisateurId) {
 }
 
 /** Étape 1 : mot de passe. Retourne une session, ou une étape de double authentification. */
-async function connexion(pool, email, motDePasse) {
+async function connexion(pool, email, motDePasse, ipBrute = null) {
   email = String(email || '').trim().toLowerCase();
-  limiter(email);
+  const ip = ipLimitee(ipBrute);
+  limiter(email, ip);
   const { rows } = await pool.query('SELECT * FROM utilisateurs WHERE email = $1 AND actif AND NOT invitation_en_attente', [email]);
   const u = rows[0];
   const motDePasseOk = await verifierAsync(String(motDePasse || ''), u ? u.mot_de_passe_hash : HASH_FACTICE);
   if (!u || !motDePasseOk) {
-    noterEchec(email);
+    noterEchec(email, ip);
     throw new ErreurHttp(401, 'identifiants_incorrects');
   }
   tentatives.delete(email);

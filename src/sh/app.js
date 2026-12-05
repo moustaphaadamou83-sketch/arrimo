@@ -1178,6 +1178,14 @@ function creerAppSh(pool, { env = process.env } = {}) {
     return r;
   }));
 
+  // Console des intégrations (audit du 5 déc. 2026) : vue d'ensemble par environnement, sans secret
+  api.get('/integrations', route(async (req) => {
+    const code = String(req.query.environnement || '');
+    const c = ciblesSh().find((x) => x.code === code);
+    if (!c) return { environnements: ciblesSh().map((x) => ({ code: x.code, nom: x.nom })) };
+    return { environnement: { code: c.code, nom: c.nom }, environnements: ciblesSh().map((x) => ({ code: x.code, nom: x.nom })), ...(await appeler(cible(code), 'GET', '/sh/integrations')) };
+  }));
+
   /* ---------------------------------------------------------------- import CSV (par l'API de l'environnement) */
   const typeImport = (t) => { if (!TYPES_IMPORT.includes(t)) throw new ErreurSh(400, 'Type de fichier inconnu.'); return t; };
   function contenuImport(body) {

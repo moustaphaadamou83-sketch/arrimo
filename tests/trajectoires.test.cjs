@@ -266,3 +266,27 @@ test('6. Intégration du logiciel MAH : connecteur de portée « mah », idempot
   const msgs = (await pool.query('SELECT statut FROM messages_connecteur WHERE connecteur_id = $1', [cn])).rows.map((x) => x.statut);
   assert.ok(msgs.includes('applique') && msgs.includes('ignore') && msgs.includes('rejete'), 'journal des échanges');
 });
+
+test('7. Audit : connexion limitée par adresse IP (essai d’un mot de passe sur plusieurs comptes), appels internes non limités', async () => {
+  const essai = (email, ip) => fetch(`${base}/api/connexion`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(ip ? { 'X-Forwarded-For': ip } : {}) }, body: JSON.stringify({ email, mot_de_passe: 'mauvais-mot-de-passe-1' }) }).then((r) => r.status);
+  const statuts = [];
+  for (let i = 0; i < 31; i += 1) statuts.push(await essai(`inconnu${i}@exemple.invalid`, '203.0.113.7'));
+  assert.ok(statuts.slice(0, 30).every((s) => s === 401), 'chaque compte n’a qu’un échec : la limite par courriel ne joue pas');
+  assert.strictEqual(statuts[30], 429, 'la 31e tentative depuis la même adresse est bloquée');
+  assert.strictEqual(await essai('autre@exemple.invalid', '203.0.113.8'), 401, 'une autre adresse n’est pas bloquée');
+  assert.strictEqual(await essai('interne@exemple.invalid', null), 401, 'appel interne (boucle locale) non limité par adresse');
+  const ok2 = await fetch(`${base}/api/connexion`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: JSON.stringify({ email: 'rpa@demo.arrimo', mot_de_passe: MOT_DE_PASSE_DEMO }) });
+  assert.strictEqual(ok2.status, 200);
+});
+
+test('8. Audit : console des intégrations SH — connecteurs, erreurs, doublons, journal technique ; aucun secret ni charge utile', async () => {
+  const { consoleIntegrations } = require('../src/connexions');
+  const r = await consoleIntegrations(pool);
+  const mah = r.connexions.find((c) => c.nom === 'Logiciel MAH simulé');
+  assert.ok(mah && mah.portees.includes('mah') && mah.messages_7j >= 1, JSON.stringify(mah));
+  assert.ok(r.journal.some((j) => j.evenement === 'mah_trajectoire'));
+  assert.ok(r.connexions.some((c) => c.etat === 'jamais_utilise'), 'connecteur ADT jamais utilisé signalé');
+  const s = JSON.stringify(r);
+  assert.ok(!/cle_hash|"secret"|cle-mah-test|"charge"/.test(s), `aucune clé, aucun secret, aucune charge utile : ${(s.match(/.{40}(cle_hash|"secret"|cle-mah-test|"charge").{40}/) || [])[0]}`);
+  assert.ok(r.versions.fhir && r.versions.connect);
+});

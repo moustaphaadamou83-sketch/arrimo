@@ -435,6 +435,7 @@ function brancherSh(api, pool, route) {
   /* ---------- Connexions des logiciels externes, client par client : créées depuis SH, secrets remis au contact technique, jamais affichés ---------- */
   const connexions = require('./connexions');
   api.get('/sh/connexions/:code', sh((req) => connexions.lister(pool, req.params.code)));
+  api.get('/sh/integrations', sh(() => connexions.consoleIntegrations(pool)));
   api.post('/sh/connexions/:code', sh((req) => connexions.creer(pool, req.params.code, req.body || {}, parSh(req.body))));
   api.post('/sh/connexions/:code/:genre/:id/revoquer', sh((req) => connexions.revoquer(pool, req.params.code, req.params.genre, Number(req.params.id), parSh(req.body))));
 

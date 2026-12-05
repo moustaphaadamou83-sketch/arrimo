@@ -350,8 +350,9 @@ async function briefingReseau(pool, utilisateur, depuisId) {
 /* ------------------------------------------------------------------ questions */
 function sansPatients(objet) {
   return JSON.parse(JSON.stringify(objet, (k, v) => {
-    if (k === 'patient_ref') return undefined;
-    if (typeof v === 'string') return v.replace(/P-\d{5}/g, '[patient]');
+    // Audit du 5 déc. 2026 : aucune référence de patient ni de résident, aucune identité, quel que soit le format du pays
+    if (['patient_ref', 'resident_ref', 'reference', 'prenom', 'nom_patient', 'date_naissance', 'identite'].includes(k)) return undefined;
+    if (typeof v === 'string') return v.replace(/\b[A-Z]{1,3}-\d{4,6}\b/g, '[réf.]');
     return v;
   }));
 }

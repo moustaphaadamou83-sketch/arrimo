@@ -87,4 +87,42 @@ async function revoquer(pool, code, genre, id, par) {
     return { ...r, actif: false };
   });
 }
-module.exports = { lister, creer, revoquer, GENRES };
+/**
+ * Console des intégrations (audit du 5 déc. 2026) : vue d'ensemble de l'environnement pour SH. Aucune clé, aucun secret, aucune charge
+ * utile : nom, portée, état, simulation ou réel, volumes et erreurs (codes et identifiants techniques seulement), versions d'API.
+ */
+async function consoleIntegrations(pool) {
+  const ent = (await pool.query(`SELECT 'connecteur' AS genre, c.id, c.nom, c.portees, c.actif, c.suspendu_le, c.cree_le,
+      coalesce(e.code, o.nom) AS client, coalesce(e.nom, o.nom) AS client_nom,
+      EXISTS (SELECT 1 FROM connecteurs_simulation_config s WHERE s.connecteur_id = c.id AND s.actif) AS simule,
+      (SELECT max(recu_le) FROM messages_connecteur m WHERE m.connecteur_id = c.id) AS derniere_activite,
+      (SELECT count(*)::int FROM messages_connecteur m WHERE m.connecteur_id = c.id AND m.recu_le > now() - interval '7 days') AS messages_7j,
+      (SELECT count(*)::int FROM messages_connecteur m WHERE m.connecteur_id = c.id AND m.statut = 'rejete' AND m.recu_le > now() - interval '7 days') AS erreurs_7j,
+      (SELECT count(*)::int FROM messages_connecteur m WHERE m.connecteur_id = c.id AND m.statut = 'ignore' AND m.recu_le > now() - interval '7 days') AS doublons_7j
+    FROM connecteurs c LEFT JOIN etablissements e ON e.id = c.etablissement_id LEFT JOIN organisations_secours o ON o.id = c.organisation_id
+    UNION ALL
+    SELECT 'connect', k.id, k.nom, ARRAY['connect_v1'], k.actif, NULL, k.cree_le, o.nom, o.nom, false, k.derniere_utilisation, NULL, NULL, NULL
+    FROM connecteurs_secours k JOIN organisations_secours o ON o.id = k.organisation_id
+    UNION ALL
+    SELECT 'webhook', w.id, w.nom, w.evenements, w.actif, NULL, w.cree_le, coalesce(e.code, o.nom), coalesce(e.nom, o.nom), false,
+      (SELECT max(envoyee_le) FROM webhook_livraisons l WHERE l.webhook_id = w.id),
+      (SELECT count(*)::int FROM webhook_livraisons l WHERE l.webhook_id = w.id AND l.cree_le > now() - interval '7 days'),
+      (SELECT count(*)::int FROM webhook_livraisons l WHERE l.webhook_id = w.id AND l.statut = 'abandonnee'),
+      (SELECT count(*)::int FROM webhook_livraisons l WHERE l.webhook_id = w.id AND l.statut = 'a_envoyer')
+    FROM webhooks w LEFT JOIN etablissements e ON e.id = w.etablissement_id LEFT JOIN organisations_secours o ON o.id = w.organisation_id
+    ORDER BY client, genre, id`)).rows;
+  const etat = (c) => (!c.actif ? 'desactive' : c.suspendu_le ? 'suspendu' : c.erreurs_7j > 0 ? 'erreurs'
+    : !c.derniere_activite ? 'jamais_utilise' : (Date.now() - new Date(c.derniere_activite)) > 24 * 3600e3 ? 'silencieux' : 'actif');
+  const journal = (await pool.query(`SELECT m.recu_le, c.nom AS connecteur, m.evenement, m.statut, left(m.identifiant, 64) AS identifiant,
+      left(regexp_replace(coalesce(m.detail, ''), '[A-Za-z0-9+/=_-]{32,}', '[masqué]', 'g'), 160) AS detail
+    FROM messages_connecteur m JOIN connecteurs c ON c.id = m.connecteur_id ORDER BY m.id DESC LIMIT 50`)).rows;
+  const echecs = (await pool.query(`SELECT l.cree_le, w.nom AS webhook, l.evenement, l.statut, l.tentatives, left(coalesce(l.derniere_erreur, ''), 160) AS erreur
+    FROM webhook_livraisons l JOIN webhooks w ON w.id = l.webhook_id WHERE l.statut <> 'envoyee' ORDER BY l.id DESC LIMIT 30`)).rows;
+  return {
+    versions: { connect: 'v1 (HMAC-SHA256)', fhir: 'R4 (lecture)', hl7v2: 'v2.x ADT sur HTTPS', webhooks: 'v1 signés HMAC-SHA256', csv: 'import CSV/Excel par SH' },
+    connexions: ent.map((c) => ({ ...c, etat: etat(c) })), journal, echecs_webhooks: echecs,
+    note: 'Aucun secret ni charge utile : clés hachées côté serveur, remises une seule fois au contact technique.',
+  };
+}
+
+module.exports = { lister, creer, revoquer, consoleIntegrations, GENRES };

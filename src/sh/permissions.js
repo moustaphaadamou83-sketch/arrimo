@@ -89,6 +89,7 @@ const PERMISSIONS = {
   'POST /hopitaux/:id/specialites': ['administration'],
   'POST /hopitaux/:id/relier': ['administration', 'implantation'],
   'GET /hopitaux/:id/connexions': ['administration', 'implantation', 'support'],
+  'GET /integrations': ['administration', 'implantation', 'support'],
   'POST /hopitaux/:id/connexions': ['administration'],
   'POST /hopitaux/:id/connexions/:genre/:id/revoquer': ['administration'],
   'PUT /etapes/:id': ['administration', 'implantation'],
