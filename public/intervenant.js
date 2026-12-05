@@ -74,7 +74,7 @@
           <p>${e(t.reference)} · ${e(t.origine || M.genres.domicile)} → ${nom('genres', t.destination_genre)}${t.destination ? ` · ${e(t.destination)}` : ''}</p>
           <p class="note">${t.etapes_prevues.map((x) => (x === t.etape ? `<strong>${nom('etapes', x)}</strong>` : nom('etapes', x))).join(' → ')}</p>
           ${p ? `<p>${e(M.prochaine)} : <strong>${nom('etapes', p.etape)}</strong> (${nom('acteurs', p.responsable)})</p>` : ''}
-          ${moi ? `${p.etape === 'place_confirmee' ? `<select data-mdest="${t.id}" aria-label="${e(M.ressource)}"></select>` : ''}<button class="btn pri" data-mah="${t.id}" data-etape="${p.etape}" data-v="${t.version}">${e(M.consigner)} : ${nom('etapes', p.etape)}</button>
+          ${moi ? `${p.etape === 'place_confirmee' || (p.facultative && t.etapes_prevues[t.etapes_prevues.indexOf(p.etape) + 1] === 'place_confirmee') ? `<select data-mdest="${t.id}" aria-label="${e(M.ressource)}"></select>` : ''}<button class="btn pri" data-mah="${t.id}" data-etape="${p.etape}" data-v="${t.version}">${e(M.consigner)} : ${nom('etapes', p.etape)}</button>
             ${p.facultative ? `<button class="btn" data-mah="${t.id}" data-etape="${t.etapes_prevues[t.etapes_prevues.indexOf(p.etape) + 1]}" data-v="${t.version}">${nom('etapes', t.etapes_prevues[t.etapes_prevues.indexOf(p.etape) + 1])}</button>` : ''}` : ''}
           ${t.statut === 'en_cours' ? `<div><select data-mmotif="${t.id}" aria-label="${T('d_motif')}">${Object.keys(M.motifs).map((k) => `<option value="${k}">${nom('motifs', k)}</option>`).join('')}</select>
             ${['preparation', 'transport', 'reception'].includes(t.etape) ? '' : `<button class="btn" data-mact="refuser" data-id="${t.id}" data-v="${t.version}">${e(M.refuser)}</button>`}

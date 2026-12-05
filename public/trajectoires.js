@@ -69,9 +69,11 @@
     let actions = '';
     if (t.statut === 'en_cours') {
       if (peut) {
-        const extra = p.etape === 'place_confirmee' && t.circuit === 'mah' ? `<select data-dest="${t.id}"></select>` : p.etape === 'preparation' ? `<select data-lit="${t.id}"></select>` : '';
-        actions += `<div class="ligne">${extra}<button type="button" class="btn pri" data-faire="${t.id}" data-etape="${p.etape}" data-v="${t.version}">${e(T('faire'))} : ${e(T(`etapes.${p.etape}`))}</button>`;
         const apres = t.etapes_prevues[t.etapes_prevues.indexOf(p.etape) + 1];
+        // Audit vidéo du 5 déc. 2026 : la place peut être confirmée en sautant l'attente facultative ; la ressource doit alors être choisie aussi
+        const vers = p.etape === 'place_confirmee' || (p.facultative && apres === 'place_confirmee');
+        const extra = vers && t.circuit === 'mah' ? `<select data-dest="${t.id}"></select>` : p.etape === 'preparation' ? `<select data-lit="${t.id}"></select>` : '';
+        actions += `<div class="ligne">${extra}<button type="button" class="btn pri" data-faire="${t.id}" data-etape="${p.etape}" data-v="${t.version}">${e(T('faire'))} : ${e(T(`etapes.${p.etape}`))}</button>`;
         if (p.facultative && apres) actions += `<button type="button" class="btn" data-faire="${t.id}" data-etape="${apres}" data-v="${t.version}">${e(T(`etapes.${apres}`))}</button>`;
         actions += '</div>';
       }
