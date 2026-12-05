@@ -81,6 +81,7 @@ function brancherSh(api, pool, route) {
   api.post('/sh/demo-chsld/comptes', sh(() => require('./demo-chsld').simplifierComptesDemo(pool)));
   // Continuité des soins et Arrimo Network (4 déc. 2026) : réseau, CLSC fictif, conventions et scénarios sur les milieux de vie de démonstration
   api.post('/sh/demo-ecosysteme/peupler', sh((req) => require('./demo-ecosysteme').peupler(pool, `http://127.0.0.1:${req.socket.localPort}`)));
+  api.post('/sh/demo-trajectoires/peupler', sh((req) => require('./demo-trajectoires').peupler(pool, `http://127.0.0.1:${req.socket.localPort}`)));
   api.post('/sh/demo-continuite/peupler', sh((req) => require('./demo-continuite').peupler(pool, `http://127.0.0.1:${req.socket.localPort}`)));
   /**
    * Profil de pays diffusé par SH (créé dans l'écran « Pays ») : créé s'il est absent, sinon mis à jour.
@@ -319,7 +320,7 @@ function brancherSh(api, pool, route) {
     if (!o) throw new ErreurHttp(404, 'organisation_introuvable');
     return o;
   };
-  const PROFILS = (b) => [...new Set(Object.entries(b.profils_choix || {}).filter(([, v]) => v === true).map(([k]) => ({ profil_ccs: 'ccs', profil_ambulance: 'ambulance', profil_visites: 'visites' }[k])).filter(Boolean))];
+  const PROFILS = (b) => [...new Set(Object.entries(b.profils_choix || {}).filter(([, v]) => v === true).map(([k]) => ({ profil_ccs: 'ccs', profil_ambulance: 'ambulance', profil_visites: 'visites', profil_mah: 'mah' }[k])).filter(Boolean))];
   // Garantie de continuité (20 nov. 2026) : archive complète de l'établissement (sans aucun secret), journalisée
   api.get('/sh/etablissements/:code/export', sh(async (req) => {
     const e = await etabParCode(req.params.code);

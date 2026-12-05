@@ -46,6 +46,9 @@ const PRESTATAIRES = [
     comptes: [['Coordonnatrice des visites (soutien à domicile)', 'coordination.sad'], ['Préposée d’aide à domicile', 'prepose.sad']] },
   { code: 'DEMO-AGI', nom: 'Agence de soins infirmiers Boréal (fictive)', ville: 'Val-des-Pins', latitude: 45.41, longitude: -71.88, domaine: 'agence.example.invalid',
     comptes: [['Coordonnatrice des missions (agence)', 'coordination.agence'], ['Infirmière d’agence', 'infirmiere.agence']] },
+  // Mécanisme d'accès à l'hébergement (5 déc. 2026) : type SH « mecanisme_acces », profil MAH ; seul acteur qui attribue une place publique
+  { code: 'DEMO-MAH', nom: 'Mécanisme d’accès à l’hébergement de démonstration (fictif)', ville: 'Val-des-Pins', latitude: 45.4, longitude: -71.91, domaine: 'mah.example.invalid',
+    type: 'mecanisme_acces', licence: 'mah', comptes: [['Agente d’orientation (MAH)', 'orientation.mah'], ['Évaluatrice (MAH)', 'evaluation.mah']] },
 ];
 const courrielPrestataire = (p, cle) => `${cle}@${p.domaine}`;
 
@@ -61,7 +64,11 @@ const LICENCES = {
     'reseau_coordination', 'chrono', 'visites_confirmees', 'transport_planifie'],
   // Prestataire : profil Visites (demandes, missions, confirmations, rapport) et Chrono ; Network = adhésion au réseau régional (configurée dans SH)
   prestataire: ['profil_visites', 'chrono'],
+  mah: ['profil_mah'],
 };
+LICENCES.rpa_soins.push('trajectoires'); LICENCES.ri_rtf.push('trajectoires');
+// Trajectoires interétablissements (5 déc. 2026) : module souscrit dans SH pour ces fiches (milieux de vie et hôpitaux partenaires)
+const TRAJECTOIRES_SH = ['RPA-JAR', 'RI-RUIS', 'RTF-LEM', 'RPA-TIL', 'CHSLD-ERA', 'CHSLD-STL', 'HX', 'HY'];
 // Modules optionnels ajoutés (jamais retirés) aux établissements existants reliés au réseau
 const AJOUTS_EXISTANTS = { 'RPA-TIL': ['reseau_coordination', 'visites_confirmees', 'transport_planifie', 'chrono'], HX: ['reseau_coordination'], HY: ['reseau_coordination'] };
 
@@ -70,4 +77,4 @@ const GROUPE = { code: 'GRP-DEMO-C', nom: 'Groupe Continuité de démonstration 
 const HOPITAUX_PARTENAIRES = ['HX', 'HY'];
 const MILIEUX_RESEAU = ['CHSLD-ERA', 'CHSLD-STL', 'RPA-TIL', ...MILIEUX.map((m) => m.code)];
 
-module.exports = { MILIEUX, COMPLEMENTS, PRESTATAIRES, LICENCES, AJOUTS_EXISTANTS, RESEAU, GROUPE, HOPITAUX_PARTENAIRES, MILIEUX_RESEAU, courrielPrestataire };
+module.exports = { TRAJECTOIRES_SH, MILIEUX, COMPLEMENTS, PRESTATAIRES, LICENCES, AJOUTS_EXISTANTS, RESEAU, GROUPE, HOPITAUX_PARTENAIRES, MILIEUX_RESEAU, courrielPrestataire };

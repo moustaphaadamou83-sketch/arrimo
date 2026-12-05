@@ -1452,3 +1452,5 @@ label.case { display: inline-flex; align-items: center; gap: 6px; }
 .lit-vient-confirme { animation: lit-confirme-flash 1.6s ease-out 1; }
 @keyframes lit-confirme-flash { 0% { box-shadow: 0 0 0 4px var(--succes); } 100% { box-shadow: 0 0 0 1px var(--succes) inset; } }
 @media (prefers-reduced-motion: reduce) { .lit-vient-confirme { animation: none; } }
+/* Écran Intervenant (5 déc. 2026) : les onglets sont faits pour un fond foncé ; bandeau à la couleur principale pour rester lisibles */
+#iv-onglets { background: var(--principal, #0E5E6F); padding: 0 var(--e4, 16px); }

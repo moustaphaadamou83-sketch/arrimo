@@ -222,6 +222,8 @@ function creerApp(pool, options = {}) {
     }
     return Array.isArray(req.body) ? res : res[0];
   }));
+  // Trajectoires (5 déc. 2026) : le logiciel d'un mécanisme d'accès à l'hébergement transmet ses étapes (connecteur de portée « mah »)
+  api.post('/connecteurs/mah/trajectoires', route(async (req) => require('./trajectoires').recevoirMah(pool, await cx.identifier(pool, req.get('x-connecteur-key')), req.body || {})));
   api.get('/connecteurs/capacite', route(async (req) => {
     await cx.identifier(pool, req.get('x-connecteur-key'));
     return cx.capaciteNationale(pool);
@@ -253,7 +255,7 @@ function creerApp(pool, options = {}) {
   // Synchronisation de Chrono (27 nov. 2026) : toute écriture réussie sur un lit, une civière, une admission, la NSA, un congé, un
   // patient ou le DSN prévient les écrans en direct APRÈS la réponse (donc après validation) ; le signal ne porte aucune donnée.
   // + coordinations CHSLD ↔ hôpital, Liaison CHSLD, transferts, Bourse (3 déc. 2026) : l'autre établissement attendait jusqu'à 30 s
-  const ECRITURES_SEJOUR = /^\/(lits|civieres|nettoyage|nsa|admissions|conges|patients|dsn|chsld\/places|coordinations|liaison-chsld|transferts|bourse|chsld\/(demandes|residents|taches))(\/|$)/;
+  const ECRITURES_SEJOUR = /^\/(lits|civieres|nettoyage|nsa|admissions|conges|patients|dsn|chsld\/places|coordinations|liaison-chsld|transferts|bourse|trajectoires|chsld\/(demandes|residents|taches))(\/|$)/;
   api.use((req, res, next) => {
     if (req.method !== 'GET' && ECRITURES_SEJOUR.test(req.path)) res.on('finish', () => { if (res.statusCode < 400) require('./flux').signaler(); });
     next();
@@ -390,7 +392,8 @@ function creerApp(pool, options = {}) {
   // Intervenant d'un prestataire (21 nov. 2026) : ses visites seulement
   api.use((req, res, next) => {
     if (req.utilisateur.role !== 'intervenant') return next();
-    const ok = (req.method === 'GET' && ['/moi', '/visites', '/visites/rapport', '/visites/rapport.csv', '/partenaire/interventions', '/reseau/messages'].includes(req.path)) || req.path.startsWith('/moi/')
+    const ok = (req.method === 'GET' && ['/moi', '/visites', '/visites/rapport', '/visites/rapport.csv', '/partenaire/interventions', '/reseau/messages', '/trajectoires/mah'].includes(req.path)) || req.path.startsWith('/moi/')
+      || (req.method === 'GET' && /^\/trajectoires\/\d+(\/ressources)?$/.test(req.path)) || (req.method === 'POST' && (req.path === '/trajectoires' || /^\/trajectoires\/\d+\/action$/.test(req.path)))
       || (req.method === 'GET' && /^\/continuite\/interventions\/\d+$/.test(req.path))
       || (req.method === 'POST' && (req.path === '/deconnexion' || /^\/visites\/\d+\/pointer$/.test(req.path) || /^\/continuite\/interventions\/\d+\/action$/.test(req.path)
         || req.path === '/reseau/messages' || /^\/reseau\/messages\/\d+\/lu$/.test(req.path)));
@@ -787,6 +790,16 @@ function creerApp(pool, options = {}) {
   api.get('/continuite/valeur', route((req) => CV.valeur(pool, req.utilisateur, req.query)));
   api.get('/continuite/evenements/reconciliation', route(async (req) => { await require('./continuite-commun').etabMilieu(pool, req.utilisateur, req.query.etablissement_id, { roles: ['coordonnateur', 'admin_etab', 'gestionnaire'] });
     return { a_reconcilier: await require('./evenements-metier').aReconcilier(pool, Number(req.query.etablissement_id)) }; }));
+  // Trajectoires interétablissements (5 déc. 2026) : admissions et changements de milieu, circuit MAH ou direct ; vue unifiée des parcours
+  const TRJ = require('./trajectoires');
+  api.get('/trajectoires', route((req) => TRJ.liste(pool, req.utilisateur, { etablissement_id: req.query.etablissement_id })));
+  api.get('/trajectoires/mah', route((req) => TRJ.liste(pool, req.utilisateur, { mah: true })));
+  api.get('/trajectoires/options', route((req) => TRJ.options(pool, req.utilisateur, req.query.etablissement_id)));
+  api.get('/trajectoires/vue', route((req) => TRJ.vueParcours(pool, req.utilisateur, req.query.etablissement_id)));
+  api.get('/trajectoires/:id', route((req) => TRJ.lire(pool, req.utilisateur, entier(req.params.id, 'id'))));
+  api.get('/trajectoires/:id/ressources', route((req) => TRJ.ressourcesMah(pool, req.utilisateur, entier(req.params.id, 'id'))));
+  api.post('/trajectoires', route((req) => TRJ.creer(pool, req.utilisateur, sansInterne(req.body))));
+  api.post('/trajectoires/:id/action', route((req) => TRJ.agir(pool, req.utilisateur, entier(req.params.id, 'id'), sansInterne(req.body))));
   api.get('/continuite/parcours', route((req) => PA.liste(pool, req.utilisateur, req.query)));
   api.post('/continuite/parcours', route((req) => PA.ouvrir(pool, req.utilisateur, sansInterne(req.body))));
   api.post('/continuite/parcours/retour-imprevu', route((req) => PA.retourImprevu(pool, req.utilisateur, sansInterne(req.body))));

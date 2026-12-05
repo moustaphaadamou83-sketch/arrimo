@@ -94,7 +94,7 @@ async function peupler(pool, base) {
   const assurer = async (b) => { await RC.shConventionAssuree(pool, { reseau_code: ECO.RESEAU.code, ...b }); conventions += 1; };
   for (const [i, m] of milieux.entries()) {
     for (const h of ECO.HOPITAUX_PARTENAIRES) await assurer({ etablissement_code: m, partenaire_etablissement_code: h, services: ['parcours', 'transferts', 'messagerie', 'evenements'], niveau: 'liaison_minimale' });
-    for (const p of ECO.PRESTATAIRES) if (orgsMembres.includes(p.code)) await assurer({ etablissement_code: m, partenaire_organisation_code: p.code, services: ['interventions', 'messagerie'] });
+    for (const p of ECO.PRESTATAIRES) if (orgsMembres.includes(p.code) && p.type !== 'mecanisme_acces') await assurer({ etablissement_code: m, partenaire_organisation_code: p.code, services: ['interventions', 'messagerie'] });
     for (const n of milieux.slice(i + 1)) await assurer({ etablissement_code: m, partenaire_etablissement_code: n, services: ['parcours', 'transferts', 'messagerie', 'evenements'], niveau: 'liaison_minimale' });
   }
   bilan.reseau = { code: ECO.RESEAU.code, etablissements: membres.length, organisations: orgsMembres, conventions_assurees: conventions };

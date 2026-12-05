@@ -21,6 +21,9 @@ const TYPES = [
   'InterventionRequested', 'InterventionAccepted', 'InterventionRefused', 'InterventionScheduled', 'InterventionStarted', 'InterventionCompleted',
   'InterventionConfirmed', 'InterventionNotDone', 'InterventionCancelled', 'InterventionPostponed', 'TaskOverdue', 'RoomReady',
   'IncidentClosed', 'ExternalAccessGranted', 'ExternalAccessRevoked', 'NetworkMessageSent', 'IdentityLinked',
+  // Trajectoires interétablissements (5 déc. 2026)
+  'TrajectoryRequested', 'TrajectoryStepRecorded', 'TrajectoryPlaceConfirmed', 'TrajectoryDeparted', 'TrajectoryReceived', 'TrajectoryCompleted',
+  'TrajectoryRefused', 'TrajectoryCancelled', 'TrajectoryDelayed',
 ];
 
 /** Clé d'idempotence par défaut : type + objet + identifiant + étape (une même étape n'est enregistrée qu'une fois). */

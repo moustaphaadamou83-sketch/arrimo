@@ -63,6 +63,7 @@
         sm('interhospitalier', 'transferts', 'Interhospitalier', 'Inter-hospital', { licence: 'transferts' }),
         // Fusion de « Liaison CHSLD et résidences » : arrivées, accueils, hospitalisations et retours, dans les deux directions
         sm('hopital_hebergement', 'liaison', 'Hôpital et hébergement', 'Hospital and residence', { licence: 'liaison_chsld', routes: ['/liaison-chsld'] }),
+        sm('trajectoires', 'c-trajectoires', 'Trajectoires vers l’hébergement', 'Pathways to residential care', { licence: 'trajectoires', routes: ['/trajectoires'] }),
         sm('transports_planifies', 'transports-planifies', 'Transports planifiés', 'Scheduled transports', { licence: 'transport_planifie' }),
         sm('domicile', 'flux-domicile', 'Domicile', 'Home'), sm('autres', 'flux-autres', 'Autres mouvements', 'Other movements'),
         sm('historique', 'flux-historique', 'Historique', 'History', { routes: ['/arrimo-flux/historique'] })] },
@@ -106,6 +107,7 @@
         sm('parcours', 'c-parcours', 'Parcours hospitaliers', 'Hospital pathways', { licence: 'parcours_hospitaliers', routes: ['/continuite/parcours', '/continuite/passerelle'] }),
         sm('interventions', 'c-interventions', 'Soins et interventions', 'Care and interventions', { licence: 'interventions', routes: ['/continuite/interventions', '/continuite/disponibilites'] }),
         sm('incidents', 'c-incidents', 'Incidents', 'Incidents', { licence: 'incidents', routes: ['/continuite/incidents'] }),
+        sm('trajectoires', 'c-trajectoires', 'Trajectoires', 'Pathways', { licence: 'trajectoires', routes: ['/trajectoires'] }),
         sm('network', 'c-network', 'Arrimo Network', 'Arrimo Network', { licence: 'reseau_coordination', routes: ['/reseau/messages', '/reseau/identites'] })] },
       { id: 'bourse', icone: 'bed-double', fr: 'Bourse des places', en: 'Bed Availability', sous: [
         sm('bourse', 'bourse', 'Bourse des places', 'Bed Availability', { licence: 'bourse_places', routes: ['/bourse'] }),

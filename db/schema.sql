@@ -1445,11 +1445,11 @@ ALTER TABLE prealertes ADD COLUMN IF NOT EXISTS correspondance_par int REFERENCE
 -- Urgences-santé : les deux profils sur la même organisation. Mêmes écrans, même API (Arrimo Connect v1).
 ALTER TABLE organisations_secours DROP CONSTRAINT IF EXISTS organisations_secours_type_check;
 ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_type_check
-  CHECK (type IN ('ccs', 'ambulancier', 'urgences_sante', 'premiers_repondants', 'transport_adapte', 'prestataire'));
+  CHECK (type IN ('ccs', 'ambulancier', 'urgences_sante', 'premiers_repondants', 'transport_adapte', 'prestataire', 'mah'));
 ALTER TABLE organisations_secours ADD COLUMN IF NOT EXISTS profils text[];
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'organisations_secours_profils_check') THEN
-    ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites']::text[]);
+    ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites', 'mah']::text[]);
   END IF;
 END $$;
 -- Organisations créées avant les profils (profils NULL seulement) : profil déduit du type. Un profil retiré par un administrateur
@@ -1485,7 +1485,7 @@ ALTER TABLE prealertes ADD COLUMN IF NOT EXISTS demande_transport_id int REFEREN
 ALTER TABLE connecteurs ADD COLUMN IF NOT EXISTS portees text[] NOT NULL DEFAULT ARRAY['adt'];
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'connecteurs_portees_check') THEN
-    ALTER TABLE connecteurs ADD CONSTRAINT connecteurs_portees_check CHECK (portees <@ ARRAY['adt', 'hl7v2', 'fhir']::text[]);
+    ALTER TABLE connecteurs ADD CONSTRAINT connecteurs_portees_check CHECK (portees <@ ARRAY['adt', 'hl7v2', 'fhir', 'mah']::text[]);
   END IF;
 END $$;
 -- Webhooks sortants signés (HMAC-SHA256) : file d'envoi, nouvelles tentatives, abandon visible en supervision (file d'échec)
@@ -1843,7 +1843,7 @@ ALTER TABLE etablissements ADD COLUMN IF NOT EXISTS langue text NOT NULL DEFAULT
 -- B.4 Transport : type de véhicule, transporteurs adaptés et prestataires, états « en préparation » et « désinfection »
 ALTER TABLE organisations_secours DROP CONSTRAINT IF EXISTS organisations_secours_type_check;
 ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_type_check
-  CHECK (type IN ('ccs', 'ambulancier', 'urgences_sante', 'premiers_repondants', 'transport_adapte', 'prestataire'));
+  CHECK (type IN ('ccs', 'ambulancier', 'urgences_sante', 'premiers_repondants', 'transport_adapte', 'prestataire', 'mah'));
 ALTER TABLE unites_secours ADD COLUMN IF NOT EXISTS type_vehicule text NOT NULL DEFAULT 'ambulance'
   CHECK (type_vehicule IN ('ambulance', 'avion', 'transport_adapte', 'autre'));
 ALTER TABLE etats_vehicules DROP CONSTRAINT IF EXISTS etats_vehicules_etat_check;
@@ -2102,7 +2102,7 @@ ALTER TABLE utilisateurs ADD CONSTRAINT utilisateurs_role_check
   CHECK (role IN ('coordonnateur', 'gestionnaire', 'entretien', 'admin_etab', 'equipe_soins', 'paramedic', 'superviseur_secours', 'repartiteur', 'direction_regionale', 'intervenant'));
 -- Profil « visites » des organisations prestataires (même modèle que les organisations de secours)
 ALTER TABLE organisations_secours DROP CONSTRAINT IF EXISTS organisations_secours_profils_check;
-ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites']::text[]);
+ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites', 'mah']::text[]);
 -- L'Horloge suit aussi les visites
 ALTER TABLE horodatages DROP CONSTRAINT IF EXISTS horodatages_objet_check;
 ALTER TABLE horodatages ADD CONSTRAINT horodatages_objet_check CHECK (objet IN ('prealerte', 'transfert', 'demande_transport', 'demande_hebergement', 'mission_ccs', 'passage_chrono', 'coordination', 'visite', 'dsn_transition'));  -- liste complète : rejouer le schéma ne doit jamais retirer une valeur ajoutée plus loin
@@ -3248,3 +3248,85 @@ CREATE TABLE IF NOT EXISTS identites_liens (
 -- Paramètres du module continuité (seuils de Vigilance et de Chrono, configurables par établissement)
 ALTER TABLE parametres_modules DROP CONSTRAINT IF EXISTS parametres_modules_module_check;
 ALTER TABLE parametres_modules ADD CONSTRAINT parametres_modules_module_check CHECK (module IN ('taches', 'nettoyage', 'og_voix', 'continuite'));
+
+-- =====================================================================================================
+-- Trajectoires interétablissements (demande du 5 déc. 2026) : changements de milieu de vie et admissions (RPA, RI, RTF, CHSLD,
+-- hôpital → milieu de vie), avec ou sans mécanisme d'accès à l'hébergement (MAH). Les hospitalisations, retours, transferts entre
+-- CHSLD, orientations NSA et demandes de services restent dans leurs modules : la vue unifiée les classe sans les dupliquer.
+-- Aucune donnée clinique : codes, dates, établissements, référence du résident ; identité fictive en démo et recette seulement.
+-- =====================================================================================================
+ALTER TABLE organisations_secours DROP CONSTRAINT IF EXISTS organisations_secours_profils_check;
+ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_profils_check CHECK (profils <@ ARRAY['ccs', 'ambulance', 'visites', 'mah']::text[]);
+ALTER TABLE connecteurs ADD COLUMN IF NOT EXISTS organisation_id int REFERENCES organisations_secours(id);
+ALTER TABLE connecteurs DROP CONSTRAINT IF EXISTS connecteurs_portees_check;
+ALTER TABLE connecteurs ADD CONSTRAINT connecteurs_portees_check CHECK (portees <@ ARRAY['adt', 'hl7v2', 'fhir', 'mah']::text[]);
+ALTER TABLE evenements_metier DROP CONSTRAINT IF EXISTS evenements_metier_objet_check;
+ALTER TABLE evenements_metier ADD CONSTRAINT evenements_metier_objet_check CHECK (objet IN ('parcours', 'intervention', 'incident', 'tache', 'resident', 'passerelle', 'reseau', 'message', 'trajectoire'));
+CREATE SEQUENCE IF NOT EXISTS trajectoire_seq;
+CREATE TABLE IF NOT EXISTS trajectoires (
+  id                  serial PRIMARY KEY,
+  numero              text NOT NULL UNIQUE CHECK (numero ~ '^TR-[0-9]{5,6}$'),
+  type                text NOT NULL CHECK (type IN ('admission_permanente', 'hebergement_temporaire', 'changement_milieu')),
+  circuit             text NOT NULL CHECK (circuit IN ('mah', 'direct')),
+  origine_id          int  REFERENCES etablissements(id),
+  origine_genre       text NOT NULL CHECK (origine_genre IN ('rpa', 'ri', 'rtf', 'chsld', 'maison_aines', 'hopital', 'domicile')),
+  destination_id      int  REFERENCES etablissements(id),
+  destination_genre   text NOT NULL CHECK (destination_genre IN ('rpa', 'ri', 'rtf', 'chsld_public', 'chsld_conventionne', 'chsld_prive', 'maison_aines')),
+  mah_organisation_id int  REFERENCES organisations_secours(id),
+  resident_id         int  REFERENCES residents(id),
+  hopital_lit_id      int  REFERENCES lits(id),
+  reference           text NOT NULL CHECK (length(reference) BETWEEN 3 AND 40),
+  identite            jsonb,
+  etape               text NOT NULL DEFAULT 'demande' CHECK (etape IN ('demande', 'evaluation_requise', 'evaluation_realisee', 'orientation_autorisee', 'attente_place',
+                        'place_confirmee', 'preparation', 'transport', 'reception', 'admission_terminee')),
+  statut              text NOT NULL DEFAULT 'en_cours' CHECK (statut IN ('en_cours', 'terminee', 'refusee', 'annulee')),
+  motif               text CHECK (motif IS NULL OR motif IN ('non_admissible', 'capacite_insuffisante', 'aucune_place', 'besoin_non_couvert', 'choix_usager',
+                        'dossier_incomplet', 'etat_change', 'deces', 'doublon', 'consentement_retire', 'autre')),
+  retard_motif        text CHECK (retard_motif IS NULL OR retard_motif IN ('evaluation_en_attente', 'aucune_place', 'transport_indisponible', 'chambre_non_prete',
+                        'documents_manquants', 'famille_indisponible', 'autre')),
+  retard_le           timestamptz,
+  consentement_par    text NOT NULL CHECK (consentement_par IN ('usager', 'representant')),
+  consentement_le     timestamptz NOT NULL,
+  consentement_saisi_par int REFERENCES utilisateurs(id),
+  fin_prevue_le       date,
+  lit_id              int  REFERENCES lits(id),
+  resident_destination_id int REFERENCES residents(id),
+  demande_transport_id int,
+  cle_idempotence     text UNIQUE CHECK (cle_idempotence IS NULL OR cle_idempotence ~ '^[A-Za-z0-9_-]{8,64}$'),
+  version             int  NOT NULL DEFAULT 1,
+  cree_par            int  REFERENCES utilisateurs(id),
+  cree_le             timestamptz NOT NULL DEFAULT now(),
+  modifie_le          timestamptz NOT NULL DEFAULT now(),
+  close_le            timestamptz,
+  CHECK (origine_id IS NOT NULL OR origine_genre = 'domicile'),
+  CHECK (origine_id IS NULL OR destination_id IS NULL OR origine_id <> destination_id),
+  CHECK (circuit = 'direct' OR mah_organisation_id IS NOT NULL),
+  CHECK (identite IS NULL OR jsonb_typeof(identite) = 'object')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS trajectoires_ouverte_resident ON trajectoires (resident_id) WHERE statut = 'en_cours' AND resident_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS trajectoires_origine ON trajectoires (origine_id, statut);
+CREATE INDEX IF NOT EXISTS trajectoires_destination ON trajectoires (destination_id, statut);
+CREATE INDEX IF NOT EXISTS trajectoires_mah ON trajectoires (mah_organisation_id, statut);
+CREATE TABLE IF NOT EXISTS trajectoire_etapes (
+  id               bigserial PRIMARY KEY,
+  trajectoire_id   int  NOT NULL REFERENCES trajectoires(id),
+  etape            text NOT NULL,
+  evenement        text NOT NULL CHECK (evenement IN ('etape', 'refus', 'annulation', 'retard', 'place_declinee')),
+  acteur           text NOT NULL CHECK (acteur IN ('origine', 'destination', 'mah', 'connecteur')),
+  etablissement_id int  REFERENCES etablissements(id),
+  organisation_id  int  REFERENCES organisations_secours(id),
+  connecteur_id    int  REFERENCES connecteurs(id),
+  par              int  REFERENCES utilisateurs(id),
+  source           text NOT NULL DEFAULT 'arrimo' CHECK (source IN ('arrimo', 'connect', 'appel', 'courriel', 'sur_place', 'autre')),
+  motif            text,
+  reference_externe text CHECK (reference_externe IS NULL OR reference_externe ~ '^[A-Za-z0-9_.:-]{1,64}$'),
+  survenu_le       timestamptz NOT NULL DEFAULT now(),
+  saisi_le         timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS trajectoire_etapes_t ON trajectoire_etapes (trajectoire_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS trajectoire_etapes_ext ON trajectoire_etapes (connecteur_id, reference_externe) WHERE reference_externe IS NOT NULL;
+ALTER TABLE organisations_secours DROP CONSTRAINT IF EXISTS organisations_secours_type_check;
+ALTER TABLE organisations_secours ADD CONSTRAINT organisations_secours_type_check
+  CHECK (type IN ('ccs', 'ambulancier', 'urgences_sante', 'premiers_repondants', 'transport_adapte', 'prestataire', 'mah'));
+-- Type de parcours hospitalier (5 déc. 2026) : hospitalisation urgente (défaut) ou planifiée
+ALTER TABLE parcours_hospitaliers ADD COLUMN IF NOT EXISTS nature text NOT NULL DEFAULT 'urgente' CHECK (nature IN ('urgente', 'planifiee'));

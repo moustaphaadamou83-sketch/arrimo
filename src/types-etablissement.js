@@ -19,6 +19,8 @@ const TYPES = {
   urgences_sante: { nom: 'Urgences-santé', nom_en: 'Urgences-santé', statut: 'operationnel', famille: 'secours', type_secours: 'urgences_sante' },
   premiers_repondants: { nom: 'Pompiers / premiers répondants', nom_en: 'Firefighters / first responders', statut: 'a_venir', famille: 'secours', type_secours: 'premiers_repondants' },
   prestataire_soins: { nom: 'Prestataire de soins à domicile (CLSC, entreprise)', nom_en: 'Home care provider (CLSC, company)', statut: 'operationnel', famille: 'secours', type_secours: 'prestataire' },
+  // Mécanisme d'accès à l'hébergement (5 déc. 2026) : autorité d'évaluation, d'orientation et d'attribution des places publiques et conventionnées
+  mecanisme_acces: { nom: 'Mécanisme d’accès à l’hébergement (MAH)', nom_en: 'Long-term care access mechanism (MAH)', statut: 'operationnel', famille: 'secours', type_secours: 'mah' },
   entreprise_transport_adapte: { nom: 'Transport adapté', nom_en: 'Adapted transport', statut: 'a_venir', famille: 'secours', type_secours: 'transport_adapte' },
 };
 // Types d'établissement opérationnels (lits, résidents) : jamais une organisation de secours
@@ -58,6 +60,8 @@ const MODULES = [
   // Organisations de secours : profils activés un par un (CCS, Ambulance) ; Urgences-santé = les deux
   { code: 'profil_ccs', categorie: 'secours', types: TYPES_SECOURS, statut: 'disponible', drapeau: 'ccs', nom: 'Profil CCS (répartition, vue régionale)', nom_en: 'CCS profile (dispatch, regional view)' },
   { code: 'profil_visites', categorie: 'secours', types: TYPES_SECOURS, statut: 'disponible', drapeau: 'visites', nom: 'Profil Visites (intervenants à domicile)', nom_en: 'Visits profile (home care workers)' },
+  { code: 'profil_mah', categorie: 'secours', types: ['mecanisme_acces'], statut: 'disponible', drapeau: 'mah', nom: 'Profil MAH (évaluation, orientation, attribution des places)', nom_en: 'MAH profile (assessment, referral, placement)',
+    note: 'Seul acteur autorisé à orienter et attribuer une place en CHSLD public ou conventionné, RI ou RTF ; intégration externe par connecteur', note_en: 'Only actor allowed to refer and assign a public or contracted LTC, RI or RTF place; external integration by connector' },
   { code: 'profil_ambulance', categorie: 'secours', types: TYPES_SECOURS, statut: 'disponible', drapeau: 'ambulance', nom: 'Profil Ambulance (unités, préalertes, transports)', nom_en: 'Ambulance profile (units, pre-alerts, transports)' },
   // CHSLD
   { code: 'residents', categorie: 'chsld', types: ['chsld'], statut: 'inclus', nom: 'Résidents et accueil', nom_en: 'Residents and admission', note: 'Dossier, contacts, autorisations, mouvements' },
@@ -113,6 +117,11 @@ const MODULES = [
     note: 'Accès nominatif, temporaire, révocable et journalisé pour une demande précise', dependances: ['parcours_hospitaliers'] },
   { code: 'reseau_coordination', categorie: 'optionnel', types: ['hopital', 'chsld'], statut: 'disponible', drapeau: 'reseau_coordination', nom: 'Arrimo Network (messagerie et réseaux)', nom_en: 'Arrimo Network (messaging and networks)',
     note: 'Messagerie interétablissements sous convention, annuaire régional, réconciliation des identités' },
+  // Trajectoires interétablissements (5 déc. 2026) : changements de milieu de vie et admissions, circuit MAH ou admission directe
+  { code: 'trajectoires', categorie: 'optionnel', types: ['hopital', 'chsld'], statut: 'disponible', drapeau: 'trajectoires', nom: 'Trajectoires interétablissements (admissions, changements de milieu, MAH)', nom_en: 'Inter-facility pathways (admissions, moves, MAH)',
+    note: 'RPA, RI, RTF, CHSLD, hôpital : demande, évaluation, orientation, attente, place, préparation, transport, réception, admission ; une RPA n’attribue jamais une place publique',
+    note_en: 'RPA, RI, RTF, LTC, hospital: request, assessment, referral, waiting, place, preparation, transport, reception, admission',
+    evenements: { sortants: ['TrajectoryRequested', 'TrajectoryStepRecorded', 'TrajectoryPlaceConfirmed', 'TrajectoryDeparted', 'TrajectoryReceived', 'TrajectoryCompleted', 'TrajectoryRefused', 'TrajectoryCancelled', 'TrajectoryDelayed'] } },
   { code: 'eviter_transferts', categorie: 'optionnel', types: ['chsld'], statut: 'disponible', drapeau: 'eviter_transferts', nom: 'Secours 911 · préparation de l’intervention', nom_en: '911 emergency · call-out preparation',
     note: 'Liste de l’établissement et alternatives, dans Urgences → Secours 911 ; jamais une condition à l’appel au 911', note_en: 'Facility checklist and alternatives, in Emergency → 911 emergency; never a condition for calling 911' },
 ];

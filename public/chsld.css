@@ -109,3 +109,8 @@
 button.ch-kpi { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 button.ch-kpi:hover { filter: brightness(0.98); outline: 2px solid var(--principal, #0E5E6F); outline-offset: -2px; }
 button.ch-kpi:focus-visible { outline: 3px solid var(--principal, #0E5E6F); outline-offset: 2px; }
+/* Trajectoires (5 déc. 2026) : frise des étapes */
+.traj-frise { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 8px 0; }
+.traj-frise li { font-size: .8rem; padding: 3px 8px; border-radius: 999px; border: 1px solid #E2E8F0; color: #64748B; background: #fff; }
+.traj-frise li.fait { background: #DDF4EF; color: #18594D; border-color: #3E8B77; }
+.traj-frise li.courant { background: #18594D; color: #fff; border-color: #18594D; font-weight: 600; }

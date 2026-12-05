@@ -303,7 +303,26 @@ async function migrerContinuite(c) {
   await c.query('INSERT INTO sh_migrations(version) VALUES($1)', [CONTINUITE_VERSION]);
   return true;
 }
+/* Migration 63 (5 déc. 2026, trajectoires interétablissements) : type de client « mécanisme d'accès à l'hébergement » (contrainte élargie),
+   module Trajectoires et profil MAH ajoutés au catalogue. Lignes ajoutées seulement (ON CONFLICT DO NOTHING). */
+const TRAJECTOIRES_VERSION = 63;
+const MODULES_TRAJECTOIRES = ['trajectoires', 'profil_mah'];
+async function migrerTrajectoires(c) {
+  if ((await c.query('SELECT 1 FROM sh_migrations WHERE version=$1', [TRAJECTOIRES_VERSION])).rowCount) return false;
+  const TE = require('../types-etablissement');
+  const types = Object.keys(TE.TYPES).map((t) => `'${t}'`).join(',');
+  await c.query(`ALTER TABLE hopitaux DROP CONSTRAINT IF EXISTS hopitaux_type_etablissement_check;
+    ALTER TABLE hopitaux ADD CONSTRAINT hopitaux_type_etablissement_check CHECK (type_etablissement IN (${types}));`);
+  for (const code of MODULES_TRAJECTOIRES) {
+    const i = TE.MODULES.findIndex((m) => m.code === code); const m = TE.MODULES[i];
+    await c.query(`INSERT INTO sh_modules_catalogue (code, nom, description, dependances, categorie, types, statut, ordre, nom_en, note)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (code) DO NOTHING`,
+    [m.code, m.nom, m.note || m.nom, m.dependances || [], m.categorie, m.types, m.statut, i + 1, m.nom_en, m.note || null]);
+  }
+  await c.query('INSERT INTO sh_migrations(version) VALUES($1)', [TRAJECTOIRES_VERSION]);
+  return true;
+}
 /* (27 nov. 2026) Chrono universel et DSN hôpitaux seulement : aucune migration du catalogue (la publication refuse toute réécriture
    de lignes existantes) ; SH applique les types du code pour ces deux modules (src/sh/app.js, REGLES_CODE). */
 const VERSION_SH = TYPES_AINES_VERSION;
-module.exports = { CONTINUITE_VERSION, MODULES_CONTINUITE, migrerContinuite, DSN_VERSION, migrerDsn, FORMATION_VERSION, migrerFormation, TYPES_MODULES_VERSION, migrerTypesModules, DERNIERS_MODULES_VERSION, migrerDerniersModules, EXPORTS_VERSION, migrerExports, CRISE_VERSION, migrerCrise, DONNEES_VERSION, migrerDonnees, BOURSE_VERSION, migrerBourse, TRANSPORT_PLANIFIE_VERSION, migrerTransportPlanifie, TRANSFERTS_VERSION, migrerTransferts, URGENCES_DIRECT_VERSION, migrerUrgencesDirect, CHRONO_VERSION, migrerChrono, MOTEUR_COMMUN_VERSION, MODULES_CHANTIER, migrerMoteurCommun, LIAISON_SECOURS_VERSION, migrerLiaisonSecours, TYPES_ETABLISSEMENT_VERSION, LIAISON_CHSLD_VERSION, PRODUCTIONS_VERSION, TYPES_LOCAUX_VERSION, DEMANDES_SITE_VERSION, VERSION_SH, migrerTypesEtablissement, migrerLiaisonChsld, migrerProductions, migrerTypesLocaux, migrerDemandesSite, migrerTypesAines };
+module.exports = { TRAJECTOIRES_VERSION, MODULES_TRAJECTOIRES, migrerTrajectoires, CONTINUITE_VERSION, MODULES_CONTINUITE, migrerContinuite, DSN_VERSION, migrerDsn, FORMATION_VERSION, migrerFormation, TYPES_MODULES_VERSION, migrerTypesModules, DERNIERS_MODULES_VERSION, migrerDerniersModules, EXPORTS_VERSION, migrerExports, CRISE_VERSION, migrerCrise, DONNEES_VERSION, migrerDonnees, BOURSE_VERSION, migrerBourse, TRANSPORT_PLANIFIE_VERSION, migrerTransportPlanifie, TRANSFERTS_VERSION, migrerTransferts, URGENCES_DIRECT_VERSION, migrerUrgencesDirect, CHRONO_VERSION, migrerChrono, MOTEUR_COMMUN_VERSION, MODULES_CHANTIER, migrerMoteurCommun, LIAISON_SECOURS_VERSION, migrerLiaisonSecours, TYPES_ETABLISSEMENT_VERSION, LIAISON_CHSLD_VERSION, PRODUCTIONS_VERSION, TYPES_LOCAUX_VERSION, DEMANDES_SITE_VERSION, VERSION_SH, migrerTypesEtablissement, migrerLiaisonChsld, migrerProductions, migrerTypesLocaux, migrerDemandesSite, migrerTypesAines };

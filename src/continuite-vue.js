@@ -181,6 +181,8 @@ async function detecter(pool, etabId, ajouter) {
       }
     }
   }
+  // Trajectoires interétablissements (5 déc. 2026) : étapes dépassées et retards signalés
+  if (TE.moduleActif(e, 'trajectoires')) await require('./trajectoires').detecter(pool, etabId, ajouter, base);
   if (TE.moduleActif(e, 'interventions')) {
     const is = (await pool.query(`SELECT id, numero, statut, portee, prevue_le, realisee_le, modifie_le, cree_le FROM interventions WHERE etablissement_id = $1
       AND statut IN ('demandee', 'transmise', 'recue', 'acceptee', 'planifiee', 'realisee', 'non_realisee')`, [etabId])).rows;
@@ -300,6 +302,11 @@ async function og(pool, u, etabId, question, L = 'fr') {
   const q = norm(question); const en = L === 'en';
   const rep = (texte, sources, intention) => ({ mode: 'local', reponse: texte, sources, intentions: [intention], verifiable: true });
   const liste = (rows, f) => (rows.length ? rows.map(f).join(' ; ') : (en ? 'none' : 'aucun'));
+  // Trajectoires interétablissements (5 déc. 2026) : numéros et étapes, aucune identité
+  if (/(trajectoire|changement de milieu|mecanisme d.acces|\bmah\b|attente de place|pathway|placement)/.test(q) && TE.moduleActif(e, 'trajectoires')) {
+    const l = await require('./trajectoires').og(pool, u, etabId).catch(() => []);
+    return rep(`${en ? 'Open pathways' : 'Trajectoires en cours'} : ${liste(l, (x) => x)}.`, l.map((x) => `trajectoire:${x.split(' ')[0]}`), 'trajectoires');
+  }
   if (/(hospitalis|a l.hopital|in hospital|hospitali[sz]ed)/.test(q) && !/retour/.test(q)) {
     const r = (await residents(pool, u, { etablissement_id: etabId })).residents.filter((x) => ['hospitalise', 'aux_urgences'].includes(x.presence));
     const conf = r.filter((x) => x.niveau === 'confirme');

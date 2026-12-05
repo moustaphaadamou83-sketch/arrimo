@@ -50,6 +50,7 @@ const PERMISSIONS = {
   // Continuité des soins et Arrimo Network (4-5 déc. 2026) : démonstrations (administration), réseaux et conventions (administration, implantation)
   'POST /demo-continuite': ['administration'],
   'POST /demo-ecosysteme': ['administration'],
+  'POST /demo-trajectoires': ['administration'],
   'GET /demo-ecosysteme': ['administration'],
   'GET /reseaux-coordination': ['administration', 'implantation'],
   'POST /reseaux-coordination': ['administration', 'implantation'],

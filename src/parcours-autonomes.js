@@ -143,8 +143,9 @@ async function ouvrir(pool, u, b = {}) {
     if (ouvert) throw new ErreurHttp(409, 'parcours_deja_ouvert', { numero: ouvert.numero });
     const co = (await c.query(`SELECT numero FROM coordinations WHERE resident_id = $1 AND type = 'hospitalisation' AND statut IN ('preparee', 'envoyee', 'acceptee', 'en_cours')`, [r.id])).rows[0];
     if (co) throw new ErreurHttp(409, 'hospitalisation_deja_ouverte', { numero: co.numero });
-    const p = (await c.query(`INSERT INTO parcours_hospitaliers (numero, etablissement_id, resident_id, resident_ref, hopital_id, hopital_libre, etape, urgence_911, suivi_post_jours, cle_idempotence, cree_par)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`, [await numero(c), e.id, r.id, r.reference, hopitalId, hopitalId ? null : libre, info.etape, urgence, suivi, cle, u.id])).rows[0];
+    const p = (await c.query(`INSERT INTO parcours_hospitaliers (numero, etablissement_id, resident_id, resident_ref, hopital_id, hopital_libre, etape, urgence_911, suivi_post_jours, cle_idempotence, cree_par, nature)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`, [await numero(c), e.id, r.id, r.reference, hopitalId, hopitalId ? null : libre, info.etape, urgence, suivi, cle, u.id,
+      b.nature === 'planifiee' && !urgence ? 'planifiee' : 'urgente'])).rows[0];
     await consigner(c, p, u, info);
     const evs = [];
     const hopital = await nomHopital(c, p);

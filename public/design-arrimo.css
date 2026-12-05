@@ -607,3 +607,6 @@ body.chrono-autonome #ecran-app > * { grid-column: 1 / -1 !important; }
 .ogv-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 6px 10px; }
 .ogv-histo details { border-top: 1px solid var(--bordure); padding: 4px 0; } .ogv-histo summary { cursor: pointer; font-weight: 600; font-size: var(--t-note); }
 .ogv-histo ol { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--t-note); }
+/* Contraste (5 déc. 2026) : rubrique ouverte du menu vertical en thème clair — le texte restait blanc sur fond clair */
+:root[data-design="v2"]:not([data-theme="sombre"]) body.nav-verticale #onglets .espace-btn.ouvert,
+:root[data-design="v2"]:not([data-theme="sombre"]) body.nav-verticale #onglets .espace-btn.actif { color: color-mix(in srgb, var(--m-espace, #18594D) 82%, #000) !important; }

@@ -5,7 +5,7 @@
   const CARTES = [
     { id: 'hopital', emoji: 'hospital', codes: ['lits', 'admissions_hopital', 'transferts', 'urgence', 'nsa', 'nettoyage', 'national', 'liaison_chsld'], fr: ['Hôpital', 'Lits, admissions, urgence, NSA, nettoyage'], en: ['Hospital', 'Beds, admissions, emergency, ALC, cleaning'] },
     { id: 'hebergement', emoji: 'house', codes: ['residents', 'chambres', 'demandes_hebergement', 'entretien_chsld', 'taches', 'hospitalisations', 'reseau_chsld'], fr: ['Hébergement', 'Résidents, chambres, demandes, entretien'], en: ['Residential care', 'Residents, rooms, requests, housekeeping'] },
-    { id: 'secours', emoji: 'ambulance', codes: ['liaison_secours', 'transport_ambulancier', 'profil_ccs', 'profil_ambulance', 'profil_visites'], fr: ['Secours', 'Préalertes, transports ambulanciers, CCS'], en: ['Emergency services', 'Pre-alerts, ambulance transport, CCS'] },
+    { id: 'secours', emoji: 'ambulance', codes: ['liaison_secours', 'transport_ambulancier', 'profil_ccs', 'profil_ambulance', 'profil_visites', 'profil_mah'], fr: ['Secours', 'Préalertes, transports ambulanciers, CCS'], en: ['Emergency services', 'Pre-alerts, ambulance transport, CCS'] },
     { id: 'famille', emoji: 'users', codes: ['proches', 'portail_proches', 'messagerie_securisee', 'appels_video'], fr: ['Famille', 'Proches, portail, messagerie sécurisée'], en: ['Family', 'Relatives, portal, secure messaging'] },
     { id: 'og', emoji: 'sparkles', codes: ['og'], fr: ['OG', 'Assistant : propose, un humain décide'], en: ['OG', 'Assistant: suggests, a person decides'] },
     { id: 'sillage', emoji: 'compass', codes: [], inclus: true, fr: ['Sillage', 'Fil du patient ou du résident entre établissements'], en: ['Trail', 'Patient or resident thread across facilities'] },
@@ -21,6 +21,7 @@
     { id: 'mode_crise', emoji: '<svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-life-buoy"/></svg>', codes: ['mode_crise'], fr: ['Mode crise', 'Évacuation et places de la région'], en: ['Crisis mode', 'Evacuation and regional places'] },
     { id: 'visites_confirmees', emoji: 'circle-check', codes: ['visites_confirmees'], fr: ['Visites confirmées', 'Visites du CLSC ou du prestataire'], en: ['Confirmed visits', 'CLSC or provider visits'] },
     { id: 'continuite', emoji: 'heart-handshake', codes: ['parcours_hospitaliers', 'interventions', 'coordination_externe', 'incidents', 'passerelle', 'reseau_coordination'], fr: ['Continuité des soins', 'Parcours hospitaliers, interventions, incidents, Passerelle et Arrimo Network'], en: ['Continuity of care', 'Hospital pathways, interventions, incidents, Gateway and Arrimo Network'] },
+    { id: 'trajectoires', emoji: 'compass', codes: ['trajectoires'], fr: ['Trajectoires', 'Admissions, changements de milieu, circuit MAH'], en: ['Pathways', 'Admissions, moves between settings, MAH circuit'] },
     { id: 'eviter_transferts', emoji: 'shield-check', codes: ['eviter_transferts'], fr: ['Éviter les transferts inutiles', 'Alternatives avant l’appel'], en: ['Avoid unnecessary transfers', 'Alternatives before the call'] },
   ];
   const T = {

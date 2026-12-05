@@ -481,21 +481,55 @@ function creerAppSh(pool, { env = process.env } = {}) {
       // 3. Partenaires (CLSC, soutien à domicile, agence) : fiche « prestataire de soins », profil Visites et Chrono, relier, activer
       for (const p of ECO.PRESTATAIRES) {
         let f = await fiche(p.code); const nouveau = !f;
-        if (!f) f = await sh('POST', '/hopitaux', { type_etablissement: 'prestataire_soins', modules: {}, nom: p.nom, code_etab: p.code, environnement, pays_code: 'CA', ville: p.ville,
+        const type = p.type || 'prestataire_soins';
+        if (!f) f = await sh('POST', '/hopitaux', { type_etablissement: type, modules: {}, nom: p.nom, code_etab: p.code, environnement, pays_code: 'CA', ville: p.ville,
           latitude: p.latitude, longitude: p.longitude, utilisateurs_prevus: p.comptes.length, utilisateurs_autorises: p.comptes.length + 2, contact_nom: `Direction fictive · ${p.nom}` });
         const h = await sh('GET', `/hopitaux/${f.id}`);
         if (!h.relie) await sh('POST', `/hopitaux/${h.id}/relier`, {});
-        await sh('PUT', `/hopitaux/${h.id}/modules`, { modules: await licences('prestataire_soins', ECO.LICENCES.prestataire) });
+        await sh('PUT', `/hopitaux/${h.id}/modules`, { modules: await licences(type, ECO.LICENCES[p.licence || 'prestataire']) });
         if (h.statut !== 'actif') await PC.activer(sh, h.id);
-        noter(`${p.code} : ${nouveau ? 'créé' : 'existant'}, profil Visites et Chrono, actif`);
+        noter(`${p.code} : ${nouveau ? 'créé' : 'existant'}, ${p.licence === 'mah' ? 'profil MAH' : 'profil Visites et Chrono'}, actif`);
       }
+      // 3 bis. Trajectoires interétablissements : licence souscrite pour les milieux de vie et les hôpitaux partenaires
+      for (const code of ECO.TRAJECTOIRES_SH) { const f = await fiche(code); if (f) { await sh('PUT', `/hopitaux/${f.id}/modules`, { modules: [{ code: 'trajectoires', licence: 'souscrit' }] }); noter(`${code} : Trajectoires souscrit`); } }
       // 4. Environnement : comptes des partenaires, réseau régional, conventions, groupe, données du quotidien ; puis scénarios de continuité
       const peuplement = await appeler(cible(environnement), 'POST', '/sh/demo-ecosysteme/peupler', {}, { delaiMs: 900000 });
       const continuite = await appeler(cible(environnement), 'POST', '/sh/demo-continuite/peupler', {}, { delaiMs: 600000 }).catch((e) => ({ erreur: e.message }));
+      etat.trajectoires = await appeler(cible(environnement), 'POST', '/sh/demo-trajectoires/peupler', {}, { delaiMs: 600000 }).catch((e) => ({ erreur: e.message }));
       await journal(pool, req.u, 'Écosystème de démonstration créé', environnement, `${etat.etapes.length} étapes · ${(peuplement.comptes || []).length} comptes`, null);
       Object.assign(etat, { statut: 'termine', fin: new Date().toISOString(), peuplement, continuite });
     })().catch((e) => Object.assign(etat, { statut: 'echec', fin: new Date().toISOString(), erreur: e.message }));
     return etat;
+  }));
+  // Trajectoires interétablissements sur un écosystème déjà créé (5 déc. 2026) : fiche MAH, licences, comptes, scénarios ; rejouable, journalisée
+  api.post('/demo-trajectoires', route(async (req) => {
+    if (req.u.role !== 'administration') throw new ErreurSh(403, 'Réservé à l’administration.');
+    const environnement = String(req.body.environnement || '');
+    if (!['demo_abc', 'pilote'].includes(environnement)) throw new ErreurSh(409, 'Seulement dans un environnement fictif (Démo ABC ou pilote).');
+    const ECO = require('../../db/provisionner-ecosysteme'); const PC = require('../../db/provisionner-chsld');
+    const base = `http://127.0.0.1:${req.socket.localPort}`;
+    const sh = async (methode, chemin, corps) => {
+      const r = await fetch(`${base}/api${chemin}`, { method: methode, headers: { 'Content-Type': 'application/json', Authorization: req.get('authorization') }, body: corps ? JSON.stringify(corps) : undefined });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new ErreurSh(r.status, `${methode} ${chemin.split('?')[0]} : ${(d && d.erreur) || `refus (${r.status})`}`);
+      return d;
+    };
+    const fiche = async (code) => (await pool.query('SELECT id FROM hopitaux WHERE environnement = $1 AND code_etab = $2', [environnement, code])).rows[0];
+    const etapes = [];
+    for (const p of ECO.PRESTATAIRES.filter((x) => x.type === 'mecanisme_acces')) {
+      let f = await fiche(p.code);
+      if (!f) f = await sh('POST', '/hopitaux', { type_etablissement: p.type, modules: {}, nom: p.nom, code_etab: p.code, environnement, pays_code: 'CA', ville: p.ville,
+        latitude: p.latitude, longitude: p.longitude, utilisateurs_prevus: p.comptes.length, utilisateurs_autorises: p.comptes.length + 2, contact_nom: `Direction fictive · ${p.nom}` });
+      const h = await sh('GET', `/hopitaux/${f.id}`);
+      if (!h.relie) await sh('POST', `/hopitaux/${h.id}/relier`, {});
+      await sh('PUT', `/hopitaux/${h.id}/modules`, { modules: [{ code: 'profil_mah', licence: 'souscrit' }] });
+      if (h.statut !== 'actif') await PC.activer(sh, h.id);
+      etapes.push(`${p.code} : profil MAH, actif`);
+    }
+    for (const code of ECO.TRAJECTOIRES_SH) { const f = await fiche(code); if (f) { await sh('PUT', `/hopitaux/${f.id}/modules`, { modules: [{ code: 'trajectoires', licence: 'souscrit' }] }); etapes.push(`${code} : Trajectoires souscrit`); } }
+    const r = await appeler(cible(environnement), 'POST', '/sh/demo-trajectoires/peupler', {}, { delaiMs: 600000 });
+    await journal(pool, req.u, 'Démonstration trajectoires interétablissements', environnement, `${etapes.length} étapes · ${(r.scenarios || []).length} scénarios`, null);
+    return { etapes, ...r };
   }));
   // Démonstration Continuité / Arrimo Network sur un environnement fictif déjà peuplé (4 déc. 2026) : rejouable, journalisée
   api.post('/demo-continuite', route(async (req) => {
