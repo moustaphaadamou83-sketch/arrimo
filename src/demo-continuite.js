@@ -17,7 +17,8 @@ const { courrielDe, CHSLD, RPA } = require('../db/provisionner-chsld');
 const RC = require('./reseau-coordination');
 
 const RESEAU = { code: 'RES-DEMO', nom: 'Réseau de démonstration (fictif)', type: 'territorial' };
-const CLSC = { code: 'CLSC-DEMO', nom: 'CLSC de démonstration (fictif)', courriel: 'intervenant.demo@clsc.example.invalid' };
+// CLSC : l'organisation existante de la démonstration (DEMO-CLSC, créée par SH) ; créée seulement si elle manque (jamais de doublon)
+const CLSC = { code: 'DEMO-CLSC', nom: 'CLSC de démonstration', courriel: 'intervenant.demo@clsc.example.invalid' };
 
 async function peupler(pool, base) {
   if (!['demo', 'recette'].includes(environnement()) && process.env.ARRIMO_PATIENTS_FICTIFS !== '1') throw new ErreurHttp(403, 'residents_reserve_demo');
@@ -37,19 +38,17 @@ async function peupler(pool, base) {
   await pool.query(`UPDATE etablissements SET modules = COALESCE(modules, '{}'::jsonb) || '{"reseau_coordination": true}' WHERE id = ANY($1)`, [etabs.map((e) => e.id)]);
   // CLSC fictif (organisation prestataire) et son intervenant
   let org = (await pool.query('SELECT id FROM organisations_secours WHERE code = $1', [CLSC.code])).rows[0];
-  if (!org) org = (await pool.query(`INSERT INTO organisations_secours (code, nom, type, config_id, profils) VALUES ($1, $2, 'prestataire', $3, '{visites}') RETURNING id`, [CLSC.code, CLSC.nom, etabs[0].config_id])).rows[0];
+  if (!org) org = (await pool.query(`INSERT INTO organisations_secours (code, nom, type, config_id, profils) VALUES ($1, $2, 'prestataire', (SELECT id FROM config_pays WHERE code NOT LIKE '%-CHSLD' ORDER BY id LIMIT 1), '{visites}') RETURNING id`, [CLSC.code, CLSC.nom])).rows[0];
   let interv = (await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [CLSC.courriel])).rows[0];
-  if (!interv) {
-    interv = (await pool.query(`INSERT INTO utilisateurs (email, nom, mot_de_passe_hash, role) VALUES ($1, 'Intervenante CLSC (fictive)', $2, 'intervenant') RETURNING id`, [CLSC.courriel, await hacherAsync(mdp)])).rows[0];
-    await pool.query('INSERT INTO utilisateur_organisations VALUES ($1, $2) ON CONFLICT DO NOTHING', [interv.id, org.id]);
-  }
+  if (!interv) interv = (await pool.query(`INSERT INTO utilisateurs (email, nom, mot_de_passe_hash, role) VALUES ($1, 'Intervenante CLSC (fictive)', $2, 'intervenant') RETURNING id`, [CLSC.courriel, await hacherAsync(mdp)])).rows[0];
+  await pool.query('INSERT INTO utilisateur_organisations VALUES ($1, $2) ON CONFLICT DO NOTHING', [interv.id, org.id]);
   await RC.shEnregistrerReseau(pool, RESEAU);
   for (const e of etabs) await RC.shMembre(pool, { reseau_code: RESEAU.code, etablissement_code: e.code });
   await RC.shMembre(pool, { reseau_code: RESEAU.code, organisation_code: CLSC.code });
   for (let i = 0; i < etabs.length; i += 1) {
-    await RC.shConvention(pool, { etablissement_code: etabs[i].code, partenaire_organisation_code: CLSC.code, reseau_code: RESEAU.code, services: ['interventions', 'messagerie'] });
+    await RC.shConventionAssuree(pool, { etablissement_code: etabs[i].code, partenaire_organisation_code: CLSC.code, reseau_code: RESEAU.code, services: ['interventions', 'messagerie'] });
     for (let j = i + 1; j < etabs.length; j += 1) {
-      await RC.shConvention(pool, { etablissement_code: etabs[i].code, partenaire_etablissement_code: etabs[j].code, reseau_code: RESEAU.code, services: ['parcours', 'transferts', 'messagerie', 'evenements'], niveau: 'liaison_minimale' });
+      await RC.shConventionAssuree(pool, { etablissement_code: etabs[i].code, partenaire_etablissement_code: etabs[j].code, reseau_code: RESEAU.code, services: ['parcours', 'transferts', 'messagerie', 'evenements'], niveau: 'liaison_minimale' });
     }
   }
   // Scénarios par l'API (connexion normale du compte de coordination de chaque milieu de vie)

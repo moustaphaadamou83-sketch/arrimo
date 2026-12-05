@@ -410,6 +410,7 @@ window.ARRIMO_I18N.fr.aide = {
       'Le bouton « Aide », en haut, explique l’écran où vous êtes.',
     ],
     roles: {
+      equipe_soins: ['Commencez par « Continuité des soins » → « Ma journée » : vos tâches, les interventions à faire ou à confirmer et les résidents hors du milieu de vie.', 'Une intervention réservée (acte réservé) ne peut être réalisée que par un professionnel habilité ; vous pouvez toujours la demander.', 'Signalez tout incident dans « Incidents » ; en urgence vitale, appelez d’abord le 911.'],
       coordonnateur: ['Commencez par l’onglet Copilote : niveau d’alerte et recommandations.', 'À l’urgence, l’onglet Urgence montre les civières ; « Demander un lit » ajoute le patient à la file d’admission.'],
       entretien: ['Votre écran est Nettoyage : prenez le lit en haut de la liste.', 'Appuyez sur « Commencer », puis sur « Terminé ».'],
       admin_etab: ['Activez la double authentification dans Mon compte avant d’entrer dans l’Administration.', 'Créez les comptes de votre équipe et vérifiez vos unités et lits.'],

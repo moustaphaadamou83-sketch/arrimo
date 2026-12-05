@@ -3320,7 +3320,7 @@ function premiersPas(revoir) {
   const m = $('#modale');
   m.innerHTML = `<div class="boite premiers-pas" role="dialog" aria-modal="true" aria-labelledby="pp-titre"><h3 id="pp-titre">${esc(t('aide.premiers_pas.titre'))}</h3>
     <p>${esc(t('aide.premiers_pas.intro'))}</p>
-    <ol>${[...t(`aide.premiers_pas.roles.${role}`), ...t('aide.premiers_pas.commun')].map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    <ol>${[...(Array.isArray(t(`aide.premiers_pas.roles.${role}`)) ? t(`aide.premiers_pas.roles.${role}`) : []), ...t('aide.premiers_pas.commun')].map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
     <div class="actions"><button class="btn pri" id="b-premiers-pas-ok">${esc(t('aide.premiers_pas.ok'))}</button></div></div>`;
   m.hidden = false;
   $('#b-premiers-pas-ok').onclick = () => { m.hidden = true; };

@@ -20,6 +20,7 @@
     { id: 'donnees_regionales', emoji: 'chart-column', codes: ['donnees_regionales'], fr: ['Données', 'Tableaux régionaux et listes d’attente'], en: ['Data', 'Regional dashboards and waiting lists'] },
     { id: 'mode_crise', emoji: '<svg class="ic" aria-hidden="true" focusable="false"><use href="/icones.svg#i-life-buoy"/></svg>', codes: ['mode_crise'], fr: ['Mode crise', 'Évacuation et places de la région'], en: ['Crisis mode', 'Evacuation and regional places'] },
     { id: 'visites_confirmees', emoji: 'circle-check', codes: ['visites_confirmees'], fr: ['Visites confirmées', 'Visites du CLSC ou du prestataire'], en: ['Confirmed visits', 'CLSC or provider visits'] },
+    { id: 'continuite', emoji: 'heart-handshake', codes: ['parcours_hospitaliers', 'interventions', 'coordination_externe', 'incidents', 'passerelle', 'reseau_coordination'], fr: ['Continuité des soins', 'Parcours hospitaliers, interventions, incidents, Passerelle et Arrimo Network'], en: ['Continuity of care', 'Hospital pathways, interventions, incidents, Gateway and Arrimo Network'] },
     { id: 'eviter_transferts', emoji: 'shield-check', codes: ['eviter_transferts'], fr: ['Éviter les transferts inutiles', 'Alternatives avant l’appel'], en: ['Avoid unnecessary transfers', 'Alternatives before the call'] },
   ];
   const T = {

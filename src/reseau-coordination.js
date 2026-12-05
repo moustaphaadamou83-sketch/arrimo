@@ -119,15 +119,36 @@ async function shConvention(pool, b = {}) {
   const po = b.partenaire_organisation_code ? (await pool.query('SELECT id FROM organisations_secours WHERE code = $1', [String(b.partenaire_organisation_code)])).rows[0] : null;
   if (!pe === !po || pe?.id === e.id) throw new ErreurHttp(400, 'parametre_invalide', { nom: 'partenaire' });
   const reseau = b.reseau_code ? (await pool.query('SELECT id FROM reseaux_coordination WHERE code = $1', [String(b.reseau_code)])).rows[0]?.id : null;
-  const vals = [e.id, pe?.id || null, po?.id || null, reseau || null, services, b.niveau || 'reference', b.debut || new Date().toISOString().slice(0, 10), b.fin || null, b.statut || 'active'];
+  const vals = [e.id, pe?.id || null, po?.id || null, reseau || null, services, b.niveau || 'reference', b.debut || null, b.fin || null, b.statut || 'active'];
+  // Début par défaut : la date du jour de la base (heure locale), jamais la date UTC (une convention créée le soir n'était active que le lendemain)
   if (entier(b.id)) {
     const r = (await pool.query(`UPDATE conventions_partage SET etablissement_id = $2, partenaire_etablissement_id = $3, partenaire_organisation_id = $4, reseau_id = $5, services = $6,
-      niveau = $7, debut = $8, fin = $9, statut = $10, modifie_le = now() WHERE id = $1 RETURNING *`, [entier(b.id), ...vals])).rows[0];
+      niveau = $7, debut = COALESCE($8::date, current_date), fin = $9, statut = $10, modifie_le = now() WHERE id = $1 RETURNING *`, [entier(b.id), ...vals])).rows[0];
     if (!r) throw new ErreurHttp(404, 'objet_introuvable');
     return r;
   }
   return (await pool.query(`INSERT INTO conventions_partage (etablissement_id, partenaire_etablissement_id, partenaire_organisation_id, reseau_id, services, niveau, debut, fin, statut)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`, vals)).rows[0];
+    VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::date, current_date), $8, $9) RETURNING *`, vals)).rows[0];
+}
+
+/** Convention assurée sans doublon (démonstrations rejouables) : une convention active du même couple (dans un sens ou l'autre entre
+ *  établissements) est complétée par les services manquants ; sinon elle est créée. */
+async function shConventionAssuree(pool, b = {}) {
+  const e = (await pool.query('SELECT id FROM etablissements WHERE code = $1', [String(b.etablissement_code || '')])).rows[0];
+  const pe = b.partenaire_etablissement_code ? (await pool.query('SELECT id FROM etablissements WHERE code = $1', [String(b.partenaire_etablissement_code)])).rows[0] : null;
+  const po = b.partenaire_organisation_code ? (await pool.query('SELECT id FROM organisations_secours WHERE code = $1', [String(b.partenaire_organisation_code)])).rows[0] : null;
+  if (!e || (!pe && !po)) return shConvention(pool, b);
+  const x = (await pool.query(`SELECT c.*, r.code AS reseau_code FROM conventions_partage c LEFT JOIN reseaux_coordination r ON r.id = c.reseau_id WHERE c.statut = 'active' AND (
+      (c.etablissement_id = $1 AND (c.partenaire_etablissement_id = $2 OR c.partenaire_organisation_id = $3)) OR ($2::int IS NOT NULL AND c.etablissement_id = $2 AND c.partenaire_etablissement_id = $1))
+    ORDER BY c.id LIMIT 1`, [e.id, pe?.id || null, po?.id || null])).rows[0];
+  if (!x) return shConvention(pool, b);
+  const manque = [].concat(b.services || []).filter((s) => !x.services.includes(s));
+  if (!manque.length) return x;
+  const codes = async (id) => (id ? (await pool.query('SELECT code FROM etablissements WHERE id = $1', [id])).rows[0].code : null);
+  return shConvention(pool, { id: x.id, etablissement_code: await codes(x.etablissement_id), partenaire_etablissement_code: await codes(x.partenaire_etablissement_id),
+    partenaire_organisation_code: x.partenaire_organisation_id ? (await pool.query('SELECT code FROM organisations_secours WHERE id = $1', [x.partenaire_organisation_id])).rows[0].code : null,
+    reseau_code: x.reseau_code, services: [...x.services, ...manque], niveau: b.niveau === 'liaison_minimale' || x.niveau === 'liaison_minimale' ? 'liaison_minimale' : 'reference',
+    debut: x.debut, fin: x.fin, statut: 'active' });
 }
 
 /* ---------------------------------------------------------------- messagerie interétablissements */
@@ -256,5 +277,5 @@ async function lierIdentites(pool, u, b = {}) {
   });
 }
 
-module.exports = { SERVICES, conventionActive, exigerConvention, partenairesNotifies, annuaire, shReseaux, shEnregistrerReseau, shMembre, shConvention,
+module.exports = { shConventionAssuree, SERVICES, conventionActive, exigerConvention, partenairesNotifies, annuaire, shReseaux, shEnregistrerReseau, shMembre, shConvention,
   envoyerMessage, messages, lireMessage, empreinte, rapprocher, lierIdentites };

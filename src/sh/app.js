@@ -429,6 +429,74 @@ function creerAppSh(pool, { env = process.env } = {}) {
     })().catch((e) => Object.assign(etat, { statut: 'echec', fin: new Date().toISOString(), erreur: e.message }));
     return etat;
   }));
+  /**
+   * Écosystème de démonstration (demande du 5 déc. 2026) : RPA avec soins, RI, RTF, CLSC, soutien à domicile et agence de soins infirmiers,
+   * créés ou repris par le parcours SH habituel (fiche, type local, modules, structure, comptes, liste de contrôle, activation), puis réseau
+   * régional, conventions, groupe et données du quotidien saisies dans l'environnement (fictif seulement). Rejouable : ce qui existe est conservé.
+   */
+  const DEMO_ECO = new Map();
+  api.get('/demo-ecosysteme', route(async (req) => DEMO_ECO.get(String(req.query.environnement || '')) || { statut: 'aucune' }));
+  api.post('/demo-ecosysteme', route(async (req) => {
+    if (req.u.role !== 'administration') throw new ErreurSh(403, 'Réservé à l’administration.');
+    const environnement = String(req.body.environnement || '');
+    if (!['demo_abc', 'pilote'].includes(environnement)) throw new ErreurSh(409, 'L’écosystème de démonstration se crée seulement dans un environnement fictif (Démo ABC ou pilote).');
+    if (DEMO_ECO.get(environnement)?.statut === 'en_cours') throw new ErreurSh(409, 'Une création est déjà en cours dans cet environnement.');
+    const ECO = require('../../db/provisionner-ecosysteme'); const PC = require('../../db/provisionner-chsld');
+    const base = `http://127.0.0.1:${req.socket.localPort}`;
+    const sh = async (methode, chemin, corps) => {
+      const r = await fetch(`${base}/api${chemin}`, { method: methode, headers: { 'Content-Type': 'application/json', Authorization: req.get('authorization') }, body: corps ? JSON.stringify(corps) : undefined });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new ErreurSh(r.status, `${methode} ${chemin.split('?')[0]} : ${(d && d.erreur) || `refus (${r.status})`}`);
+      return d;
+    };
+    const etat = { statut: 'en_cours', debut: new Date().toISOString(), etapes: [] }; DEMO_ECO.set(environnement, etat);
+    const noter = (x) => etat.etapes.push(x);
+    (async () => {
+      const fiche = async (code) => (await pool.query('SELECT id, code_etab, statut, type_etablissement, relie, golive_le FROM hopitaux WHERE environnement = $1 AND code_etab = $2', [environnement, code])).rows[0];
+      // Licences : codes réels du catalogue SH du type, dépendances comprises
+      const licences = async (type, codes) => {
+        const cat = new Map((await sh('GET', `/catalogue-modules?type=${type}`)).modules.map((m) => [m.code, m])); const choisis = new Set();
+        const ajouter = (c) => { const m = cat.get(c); if (!m || choisis.has(c) || !['disponible', 'inclus'].includes(m.statut)) return; choisis.add(c); (m.dependances || []).forEach(ajouter); };
+        codes.forEach(ajouter);
+        return [...choisis].map((code) => ({ code, licence: 'souscrit' }));
+      };
+      const lireStructure = (h) => appeler(cible(environnement), 'GET', `/sh/etablissements/${encodeURIComponent(h.code_etab)}/structure/detaillee`);
+      // 1. Milieux de vie (RPA avec soins, RI, RTF) : création ou reprise d'une fiche en implantation ; une fiche déjà active est conservée telle quelle
+      for (const m of ECO.MILIEUX) {
+        const f = await fiche(m.code);
+        if (f && (f.statut === 'actif' || f.golive_le)) { noter(`${m.code} : déjà actif, conservé`); continue; }
+        const [r] = await PC.provisionner(sh, { environnement, modules: m.modules || {}, existants: f ? { [m.code]: f.id } : {}, lireStructure, liste: [m] });
+        await sh('PUT', `/hopitaux/${r.hopital_id}/modules`, { modules: await licences('chsld', ECO.LICENCES[m.profil]) });
+        noter(`${m.code} : ${f ? 'repris et complété' : 'créé'}, modules souscrits, activé`);
+      }
+      // 2. Établissements existants complétés : comptes ajoutés par l'import SH (aucune modification des comptes présents)
+      for (const c of ECO.COMPLEMENTS) {
+        const f = await fiche(c.code); if (!f || !f.relie) { noter(`${c.code} : fiche absente ou non reliée, ignorée`); continue; }
+        const contenu = `nom;courriel;role;profil\n${c.comptes.map(([nom, cle, role, profil]) => `${nom} · ${c.nom};${PC.courrielDe(c, cle)};${role};${profil}`).join('\n')}\n`;
+        const v = await sh('POST', `/hopitaux/${f.id}/import/verifier`, { type: 'utilisateurs', contenu });
+        if (v.nb_erreurs) throw new ErreurSh(409, `${c.code} : ${JSON.stringify(v.erreurs).slice(0, 300)}`);
+        if (v.resume.creer) await sh('POST', `/hopitaux/${f.id}/import/importer`, { type: 'utilisateurs', contenu, empreinte: v.empreinte });
+        noter(`${c.code} : ${v.resume.creer} compte(s) ajouté(s)`);
+      }
+      // 3. Partenaires (CLSC, soutien à domicile, agence) : fiche « prestataire de soins », profil Visites et Chrono, relier, activer
+      for (const p of ECO.PRESTATAIRES) {
+        let f = await fiche(p.code); const nouveau = !f;
+        if (!f) f = await sh('POST', '/hopitaux', { type_etablissement: 'prestataire_soins', modules: {}, nom: p.nom, code_etab: p.code, environnement, pays_code: 'CA', ville: p.ville,
+          latitude: p.latitude, longitude: p.longitude, utilisateurs_prevus: p.comptes.length, utilisateurs_autorises: p.comptes.length + 2, contact_nom: `Direction fictive · ${p.nom}` });
+        const h = await sh('GET', `/hopitaux/${f.id}`);
+        if (!h.relie) await sh('POST', `/hopitaux/${h.id}/relier`, {});
+        await sh('PUT', `/hopitaux/${h.id}/modules`, { modules: await licences('prestataire_soins', ECO.LICENCES.prestataire) });
+        if (h.statut !== 'actif') await PC.activer(sh, h.id);
+        noter(`${p.code} : ${nouveau ? 'créé' : 'existant'}, profil Visites et Chrono, actif`);
+      }
+      // 4. Environnement : comptes des partenaires, réseau régional, conventions, groupe, données du quotidien ; puis scénarios de continuité
+      const peuplement = await appeler(cible(environnement), 'POST', '/sh/demo-ecosysteme/peupler', {}, { delaiMs: 900000 });
+      const continuite = await appeler(cible(environnement), 'POST', '/sh/demo-continuite/peupler', {}, { delaiMs: 600000 }).catch((e) => ({ erreur: e.message }));
+      await journal(pool, req.u, 'Écosystème de démonstration créé', environnement, `${etat.etapes.length} étapes · ${(peuplement.comptes || []).length} comptes`, null);
+      Object.assign(etat, { statut: 'termine', fin: new Date().toISOString(), peuplement, continuite });
+    })().catch((e) => Object.assign(etat, { statut: 'echec', fin: new Date().toISOString(), erreur: e.message }));
+    return etat;
+  }));
   // Démonstration Continuité / Arrimo Network sur un environnement fictif déjà peuplé (4 déc. 2026) : rejouable, journalisée
   api.post('/demo-continuite', route(async (req) => {
     if (req.u.role !== 'administration') throw new ErreurSh(403, 'Réservé à l’administration.');

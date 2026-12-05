@@ -30,7 +30,9 @@ function csvChsld(c) {
     for (let i = 0; i < simples; i += 1) { n += 1; lignes.chambres.push(`${unite};${n};individuelle;1`); lignes.lits.push(`${unite};${n};${c.prefixe}-${n}`); }
     for (let i = 0; i < doubles; i += 1) { n += 1; lignes.chambres.push(`${unite};${n};double;2`); lignes.lits.push(`${unite};${n};${c.prefixe}-${n}A`, `${unite};${n};${c.prefixe}-${n}B`); }
   });
-  for (const [nom, cle] of ROLES) lignes.utilisateurs.push(`${nom} · ${c.nom};${courrielDe(c, cle)};${ROLES.find((r) => r[1] === cle)[2]}`);
+  // Comptes propres au milieu (écosystème du 5 déc. 2026) : [nom, clé, rôle, profil du registre] ; sinon les quatre rôles habituels
+  if (c.comptes) { lignes.utilisateurs[0] = 'nom;courriel;role;profil'; for (const [nom, cle, role, profil] of c.comptes) lignes.utilisateurs.push(`${nom} · ${c.nom};${courrielDe(c, cle)};${role};${profil || ''}`); }
+  else for (const [nom, cle] of ROLES) lignes.utilisateurs.push(`${nom} · ${c.nom};${courrielDe(c, cle)};${ROLES.find((r) => r[1] === cle)[2]}`);
   return Object.fromEntries(Object.entries(lignes).map(([k, v]) => [k, `${v.join('\n')}\n`]));
 }
 
@@ -49,6 +51,14 @@ async function ecartStructure(lireStructure, h, c, csv) {
   return { unites: s.unites.length, chambres: s.chambres.length, lits: s.lits.length, cible_lits: tLits.size };
 }
 
+/** Liste de contrôle (formation, vérifications avant le go-live) cochée par la console SH, puis activation. */
+async function activer(sh, id) {
+  let fiche = await sh('GET', `/hopitaux/${id}`);
+  for (const el of fiche.formation.flatMap((x) => x.elements)) await sh('PUT', `/formation/${el.id}`, { faite: true });
+  fiche = await sh('GET', `/hopitaux/${id}`);
+  for (const v of fiche.etapes.filter((e) => e.rang < 6).flatMap((e) => e.verifications).filter((v) => !v.faite)) await sh('PUT', `/verifications/${v.id}`, { faite: true });
+  await sh('POST', `/hopitaux/${id}/activation`, {});
+}
 async function provisionner(sh, { environnement = 'pilote', modules = {}, existants = {}, lireStructure, liste = CHSLD } = {}) {
   const resultats = [];
   // Type local du pays (ex. RPA) : choisi dans le catalogue SH, comme à l'écran
@@ -67,7 +77,7 @@ async function provisionner(sh, { environnement = 'pilote', modules = {}, exista
       reprise = { avant: await ecartStructure(lireStructure, h, c, csv), ajouts: {} };
     } else {
       h = await sh('POST', '/hopitaux', { type_etablissement: 'chsld', ...(typeLocal ? { type_local_id: typeLocal.id } : {}), modules, nom: c.nom, code_etab: c.code, environnement, pays_code: 'CA', ville: c.ville,
-        latitude: c.latitude, longitude: c.longitude, utilisateurs_prevus: ROLES.length, utilisateurs_autorises: ROLES.length + 4, contact_nom: `Direction fictive · ${c.nom}` });
+        latitude: c.latitude, longitude: c.longitude, utilisateurs_prevus: (c.comptes || ROLES).length, utilisateurs_autorises: (c.comptes || ROLES).length + 4, contact_nom: `Direction fictive · ${c.nom}` });
       await sh('POST', `/hopitaux/${h.id}/relier`, {});
     }
     for (const type of ['departements', 'services', 'unites', 'chambres', 'lits', 'utilisateurs']) {
@@ -81,12 +91,8 @@ async function provisionner(sh, { environnement = 'pilote', modules = {}, exista
       }
       await sh('POST', `/hopitaux/${h.id}/import/importer`, { type, contenu: csv[type], empreinte: v.empreinte });
     }
-    let fiche = await sh('GET', `/hopitaux/${h.id}`);
-    for (const el of fiche.formation.flatMap((x) => x.elements)) await sh('PUT', `/formation/${el.id}`, { faite: true });
-    fiche = await sh('GET', `/hopitaux/${h.id}`);
-    for (const v of fiche.etapes.filter((e) => e.rang < 6).flatMap((e) => e.verifications).filter((v) => !v.faite)) await sh('PUT', `/verifications/${v.id}`, { faite: true });
-    await sh('POST', `/hopitaux/${h.id}/activation`, {});
-    resultats.push({ ...c, hopital_id: h.id, reprise, comptes: Object.fromEntries(ROLES.map(([, cle, role]) => [cle, { courriel: courrielDe(c, cle), role }])) });
+    await activer(sh, h.id);
+    resultats.push({ ...c, hopital_id: h.id, reprise, comptes: Object.fromEntries((c.comptes || ROLES).map(([, cle, role]) => [cle, { courriel: courrielDe(c, cle), role }])) });
   }
   return resultats;
 }
@@ -152,4 +158,4 @@ async function peupler(api, { erables, stLaurent, hopitalB }) {
   await api('stl', 'POST', '/chsld/taches', { etablissement_id: ids.stl, type: 'relance', titre: 'Relancer le mécanisme d’accès pour MA-2026-0418', assigne_role: 'coordonnateur', echeance: new Date(Date.now() - 3600000).toISOString() });
   return { ids, dupont: dupont.id, martin: martin.id, hospitalisation: co3.id, retour: retour.id, transfert: tr.id };
 }
-module.exports = { RPA, CHSLD, ROLES, csvChsld, provisionner, peupler, courrielDe };
+module.exports = { RPA, CHSLD, ROLES, csvChsld, activer, provisionner, peupler, courrielDe };

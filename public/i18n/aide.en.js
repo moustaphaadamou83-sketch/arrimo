@@ -410,6 +410,7 @@ window.ARRIMO_I18N.en.aide = {
       'The “Help” button at the top explains the screen you are on.',
     ],
     roles: {
+      equipe_soins: ['Start with “Continuity of care” → “My day”: your tasks, the interventions to do or confirm and the residents away from the home.', 'A reserved intervention (reserved act) can only be performed by an authorised professional; you can always request it.', 'Report any incident in “Incidents”; in a life-threatening emergency, call 911 first.'],
       coordonnateur: ['Start with the Copilot tab: alert level and recommendations.', 'In the ER, the ER tab shows the stretchers; “Request a bed” adds the patient to the admission queue.'],
       entretien: ['Your screen is Cleaning: take the bed at the top of the list.', 'Press “Start”, then “Done”.'],
       admin_etab: ['Enable two-factor authentication in My account before entering Administration.', 'Create your team’s accounts and check your units and beds.'],

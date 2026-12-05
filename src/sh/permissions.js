@@ -47,6 +47,14 @@ const PERMISSIONS = {
   'POST /demo-chsld': ['administration'],
   'GET /demo-chsld': ['administration'],
   'POST /demo-rpa': ['administration'],
+  // Continuité des soins et Arrimo Network (4-5 déc. 2026) : démonstrations (administration), réseaux et conventions (administration, implantation)
+  'POST /demo-continuite': ['administration'],
+  'POST /demo-ecosysteme': ['administration'],
+  'GET /demo-ecosysteme': ['administration'],
+  'GET /reseaux-coordination': ['administration', 'implantation'],
+  'POST /reseaux-coordination': ['administration', 'implantation'],
+  'POST /reseaux-coordination/membres': ['administration', 'implantation'],
+  'POST /reseaux-coordination/conventions': ['administration', 'implantation'],
   // Serveurs (registre) et profils de pays : administration seule ; les écritures redemandent la double authentification
   'GET /serveurs': ['administration'],
   'POST /serveurs': ['administration'],
